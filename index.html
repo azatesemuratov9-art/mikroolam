@@ -145,6 +145,9 @@ const L = {
     xrAR: 'AR-koʻzoynakda ochish', xrVR: 'VR-koʻzoynakda ochish',
     gyroFail: 'Giroskop bu oynada yopiq. Sahifani brauzerda alohida havola (HTTPS) sifatida oching.',
     xrFail: 'Koʻzoynak rejimi ishga tushmadi: ', nXR: 'Koʻzoynakda',
+    xrMini: 'Kontroller uchidagi kubni buyumga tegizing va trigger bosing — ichiga shoʻngʻiysiz.',
+    xrFootMini: 'Grip — keyingi sahna  ·  A/X — panelni yashirish',
+    xrFootIn: 'Trigger — chiqish  ·  Grip — keyingi sahna  ·  A/X — panel',
     xrOn: 'kontroller (yoki qoʻl) uchida kichik kub — buyumning mikroolami. Uni buyumga tegizib, trigger bosing (yoki barmoqlarni chimchilang) — ichiga shoʻngʻiysiz. Yana trigger — chiqish, yon tugma (grip) — keyingi sahna.',
     qr: 'QR-kod', qrCap: 'Telefon kamerasi bilan skanerlang:', close: 'Yopish', qrFail: 'QR-kodni chizib boʻlmadi (internet kerak).',
     camFail: 'Rasmni ochib boʻlmadi.',
@@ -183,6 +186,9 @@ const L = {
     xrAR: 'Открыть в AR-очках', xrVR: 'Открыть в VR-очках',
     gyroFail: 'Гироскоп в этом окне закрыт. Откройте страницу в браузере по отдельной ссылке (HTTPS).',
     xrFail: 'Режим очков не запустился: ', nXR: 'В очках',
+    xrMini: 'Поднесите кубик на кончике контроллера к предмету и нажмите курок — погрузитесь внутрь.',
+    xrFootMini: 'Grip — следующая сцена  ·  A/X — скрыть панель',
+    xrFootIn: 'Курок — выход  ·  Grip — следующая сцена  ·  A/X — панель',
     xrOn: 'на кончике контроллера (или руки) маленький куб — микромир предмета. Поднесите его к предмету и нажмите курок (или сведите пальцы) — погрузитесь внутрь. Ещё раз курок — выход, боковая кнопка (grip) — следующая сцена.',
     qr: 'QR-код', qrCap: 'Отсканируйте камерой телефона:', close: 'Закрыть', qrFail: 'Не удалось нарисовать QR-код (нужен интернет).',
     camFail: 'Не удалось открыть снимок.',
@@ -871,7 +877,8 @@ $('bXR').onclick = async () => {
     await gl.makeXRCompatible();
     xrSession.updateRenderState({baseLayer: new XRWebGLLayer(xrSession, gl)});
     xrRef = await xrSession.requestReferenceSpace('local');
-    xr = {phase: 'mini', t: 0, c: null, s: XS0, P: null, Hd: null, head: [0, 0, 0], last: 0};
+    xr = {phase: 'mini', t: 0, c: null, s: XS0, P: null, Hd: null, head: [0, 0, 0], last: 0, panel: true, btn: {}, pp: null};
+    panelKey = '';
     xrSession.addEventListener('select', () => {
       if (xr.phase === 'mini' && xr.c) { xr.phase = 'dive'; xr.t = 0; xr.P = xr.c.slice(); xr.Hd = xr.head.slice(); }
       else if (xr.phase === 'inside') { xr.phase = 'mini'; xr.c = null; }
@@ -881,6 +888,80 @@ $('bXR').onclick = async () => {
     xrSession.requestAnimationFrame(xrLoop);
   } catch (e) { xrSession = null; toast(tr('xrFail') + (e && e.message || e)); }
 };
+// Ko'zoynak ichidagi panel: sahna nomi, ko'rsatma yoki savol. Boshdan ~0,75 m oldinda, pastroqda, sekin ergashadi.
+const TXT = prog(`#version 300 es
+layout(location=0) in vec2 q;
+uniform mat4 uP, uV, uM;
+out vec2 vt;
+void main(){ vt = vec2(q.x*.5 + .5, .5 - q.y*.5); gl_Position = uP*uV*uM*vec4(q,0.,1.); }`,
+`#version 300 es
+precision highp float;
+in vec2 vt; uniform sampler2D uT;
+out vec4 o;
+void main(){ o = texture(uT, vt); }`);
+const txtVao = gl.createVertexArray();
+gl.bindVertexArray(txtVao);
+gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+gl.bindVertexArray(null);
+const panelTex = gl.createTexture();
+const pcan = document.createElement('canvas');
+pcan.width = 1024; pcan.height = 400;
+let panelKey = '';
+function wrapText(ctx, text, maxW) {
+  const out = [];
+  let line = '';
+  for (const w of text.split(' ')) {
+    const t = line ? line + ' ' + w : w;
+    if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
+  }
+  if (line) out.push(line);
+  return out;
+}
+function updatePanel() {
+  const i = ORDER.indexOf(cur), mini = xr.phase === 'mini';
+  const title = L[lang].tabs[i][0] + ' — ' + L[lang].tabs[i][1];
+  const body = mini ? tr('xrMini') : SC[cur].cap().q;
+  const foot = tr(mini ? 'xrFootMini' : 'xrFootIn');
+  const key = [title, body, foot].join('|');
+  if (key === panelKey) return;
+  panelKey = key;
+  const c = pcan.getContext('2d'), W = pcan.width, H = pcan.height, f = 'Rubik, system-ui, "Segoe UI", sans-serif';
+  c.clearRect(0, 0, W, H);
+  c.fillStyle = 'rgba(12,20,23,0.86)';
+  c.beginPath(); c.roundRect ? c.roundRect(4, 4, W - 8, H - 8, 36) : c.rect(4, 4, W - 8, H - 8); c.fill();
+  c.fillStyle = '#ff6b4a'; c.font = `700 46px ${f}`; c.fillText(title, 40, 72);
+  c.fillStyle = '#eef4f5'; c.font = `400 38px ${f}`;
+  wrapText(c, body, W - 80).slice(0, 5).forEach((l, k) => c.fillText(l, 40, 136 + k * 48));
+  c.fillStyle = '#a3b4b8'; c.font = `400 30px ${f}`; c.fillText(foot, 40, H - 30);
+  gl.bindTexture(gl.TEXTURE_2D, panelTex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pcan);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+function panelPose(pose, raw) {
+  const m = pose.transform.matrix, h = xr.head;
+  const fh = nrm([-m[8], 0, -m[10]]);
+  const tgt = [h[0] + fh[0] * .75, h[1] - .32, h[2] + fh[2] * .75];
+  if (!xr.pp) xr.pp = tgt;
+  const k = 1 - Math.exp(-raw * 2.5);
+  xr.pp = xr.pp.map((v, i) => v + (tgt[i] - v) * k);
+  const n = nrm([h[0] - xr.pp[0], 0, h[2] - xr.pp[2]]), r = [n[2], 0, -n[0]], hw = .26, hh = hw * pcan.height / pcan.width;
+  return new Float32Array([r[0] * hw, 0, r[2] * hw, 0, 0, hh, 0, 0, n[0], 0, n[2], 0, xr.pp[0], xr.pp[1], xr.pp[2], 1]);
+}
+function drawPanel(P, V, M) {
+  gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
+  gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(TXT.p);
+  gl.uniformMatrix4fv(TXT.u.uP, false, P); gl.uniformMatrix4fv(TXT.u.uV, false, V); gl.uniformMatrix4fv(TXT.u.uM, false, M);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, panelTex); gl.uniform1i(TXT.u.uT, 0);
+  gl.bindVertexArray(txtVao);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.bindVertexArray(null); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
+}
 function xrLoop(time, frame) {
   const s = frame.session;
   s.requestAnimationFrame(xrLoop);
@@ -911,6 +992,14 @@ function xrLoop(time, frame) {
     xr.c = xr.P.map((v, i) => v + (xr.Hd[i] - v) * k);
     if (xr.t >= 1) xr.phase = 'inside';
   }
+  for (const src of s.inputSources) {
+    const b = src.gamepad && src.gamepad.buttons[4];
+    if (!b) continue;
+    if (b.pressed && !xr.btn[src.handedness]) xr.panel = !xr.panel;
+    xr.btn[src.handedness] = b.pressed;
+  }
+  let PM = null;
+  if (xr.panel) { updatePanel(); PM = panelPose(pose, raw); }
   const c = xr.c, sc = xr.s;
   const M = new Float32Array([sc, 0, 0, 0, 0, sc, 0, 0, 0, 0, sc, 0, c[0], c[1], c[2], 1]);
   const layer = s.renderState.baseLayer, ar = xrMode === 'immersive-ar', S = SC[cur];
@@ -923,6 +1012,7 @@ function xrLoop(time, frame) {
     gl.viewport(vp.x, vp.y, vp.width, vp.height);
     const p = v.transform.position;
     drawView(v.projectionMatrix, mmul(v.transform.inverse.matrix, M), [(p.x - c[0]) / sc, (p.y - c[1]) / sc, (p.z - c[2]) / sc], ar ? 0 : S.fog * sc / XS, S.bg, sc);
+    if (PM) drawPanel(v.projectionMatrix, v.transform.inverse.matrix, PM);
   }
 }
 

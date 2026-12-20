@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mikroolamga shoʻngʻish</title>
+<meta name="claude:search" content="Interaktiv 3D oʻquv sahifasi: buyumni suratga olib yoki rangni tanlab, uning ichiga shoʻngʻiladi va atrofda tebranayotgan molekulalar, yutilayotgan va qaytayotgan fotonlar koʻrinadi. Uch sahna: rangli buyum (yorugʻlik yutilishi), mis sim (elektr toki va elektronlar dreyfi), havo (gaz molekulalarining tartibsiz harakati). Qorongʻi fonda yorqin atomlar; telefon, proyektor va AR/VR koʻzoynakda ochiladi. Погружение в микромир: 3D-модель молекул, электронов и фотонов.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1214;--panel:rgba(12,20,23,.88);--line:rgba(255,255,255,.14);--ink:#eef4f5;--mute:#a3b4b8;--acc:#ff6b4a;--acc2:#6fd3c6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,"Segoe UI",sans-serif;overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#gl:active{cursor:grabbing}
+header{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px 18px;background:linear-gradient(rgba(11,18,20,.92) 60%,rgba(11,18,20,0))}
+h1{font-size:22px;line-height:1.05;margin:0 6px 0 0;font-weight:700;white-space:nowrap}
+nav{display:flex;gap:6px;overflow-x:auto;max-width:100%}
+button{font:inherit;font-size:15px;color:inherit;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;padding:6px 12px;min-height:44px;cursor:pointer;line-height:1.2}
+button:hover{background:rgba(255,255,255,.15)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+nav button{flex:none;text-align:left}
+nav button small{display:block;font-size:13px;opacity:.75}
+nav button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#220b05;font-weight:600}
+.tools{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px}
+.tools button[aria-pressed=true]{border-color:var(--acc2);color:var(--acc2)}
+#panel{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--panel);border-top:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#panel .pb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px 26px;padding:10px 16px 12px;max-height:38vh;overflow:auto}
+#panel.min .pb{display:none}
+#fold{position:absolute;right:12px;top:-52px}
+@media(max-width:760px){#panel .pb{grid-template-columns:minmax(0,1fr);max-height:40vh}h1{font-size:19px}}
+.sl{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 5.5em;align-items:center;gap:10px;margin:2px 0}
+.sl span{color:var(--mute);font-size:15px}
+.sl output{text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{width:44px;height:44px;border-radius:50%;padding:0;border:2px solid rgba(255,255,255,.35)}
+.chip[aria-pressed=true]{border:3px solid #fff}
+.main{background:var(--acc);border-color:var(--acc);color:#220b05;font-weight:600}
+.spec{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}
+.spec .bar{height:64px;display:flex;align-items:flex-end;background:rgba(255,255,255,.05);border-radius:5px;overflow:hidden}
+.spec .bar i{display:block;width:100%}
+.spec small{display:block;text-align:center;font-size:13px;color:var(--mute)}
+.swatch{display:inline-block;width:26px;height:26px;border-radius:6px;vertical-align:middle;border:1px solid rgba(255,255,255,.4);margin-right:6px}
+#q{font-weight:600;font-size:18px;line-height:1.35;margin:0 0 8px}
+#a{margin:8px 0 0;color:#dbe7e9}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 14px;margin:10px 0 0;font-size:15px}
+dt{color:var(--mute)}dd{margin:0}
+#hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;background:rgba(0,0,0,.55);padding:10px 16px;border-radius:12px;pointer-events:none;transition:opacity .8s;text-align:center;max-width:90vw}
+#toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:20;background:#1d2a2e;border:1px solid var(--line);padding:10px 16px;border-radius:12px;max-width:min(560px,92vw);transition:opacity .4s}
+#cmp{position:fixed;right:14px;top:120px;z-index:4;width:110px;height:110px;background:rgba(0,0,0,.35);border-radius:50%}
+#cmp text{font:600 14px Rubik,system-ui,sans-serif}
+#photo{position:fixed;inset:0;z-index:10;background:#000;overflow:hidden}
+#pcv{position:absolute;left:0;top:0;touch-action:none;cursor:crosshair}
+#photo p{position:absolute;left:0;right:0;top:12px;margin:0 auto;width:fit-content;max-width:92vw;background:rgba(0,0,0,.65);padding:10px 16px;border-radius:12px;text-align:center;font-size:17px}
+#photo button{position:absolute;right:12px;bottom:12px}
+#ring{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 3px rgba(0,0,0,.5);pointer-events:none}
+#qr{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.7);display:grid;place-items:center;padding:16px}
+.qbox{background:#fff;color:#111;border-radius:16px;padding:20px 24px;text-align:center;max-width:94vw}
+.qbox p{margin:0 0 12px;font-size:18px}
+#qrc{display:grid;place-items:center;margin:0 auto 12px}
+#qrc img,#qrc canvas{width:min(70vmin,420px)!important;height:auto!important;image-rendering:pixelated}
+#qurl{font-size:16px!important;overflow-wrap:anywhere;color:#333}
+.qbox button{background:#111;color:#fff}
+#nogl{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-size:18px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){#hint,#toast{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="3D mikroolam"></canvas>
+<header>
+  <h1 data-t="title">Mikroolamga shoʻngʻish</h1>
+  <nav id="tabs"></nav>
+  <div class="tools">
+    <button id="bLang">Рус</button>
+    <button id="bGyro" hidden data-t="gyro">Telefonni burib qarash</button>
+    <button id="bVR" hidden data-t="cardboard">Cardboard</button>
+    <button id="bXR" hidden>AR</button>
+    <button id="bQR" hidden data-t="qr">QR-kod</button>
+    <button id="bFull" data-t="full">Toʻliq ekran</button>
+  </div>
+</header>
+<svg id="cmp" viewBox="0 0 110 110" hidden aria-hidden="true">
+  <defs>
+    <marker id="mA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff6b4a"/></marker>
+    <marker id="mB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#7cc8ff"/></marker>
+  </defs>
+  <line id="cmpI" x1="55" y1="55" x2="90" y2="55" stroke="#ff6b4a" stroke-width="4" marker-end="url(#mA)"/>
+  <line id="cmpE" x1="55" y1="55" x2="20" y2="55" stroke="#7cc8ff" stroke-width="4" marker-end="url(#mB)"/>
+  <text id="cmpIt" x="92" y="48" fill="#ff6b4a">I</text>
+  <text id="cmpEt" x="8" y="48" fill="#7cc8ff">e⁻</text>
+</svg>
+<div id="hint" data-t="hint">Barmoq yoki sichqoncha bilan suring — atrofga qarang</div>
+<div id="toast" hidden></div>
+<section id="panel">
+  <button id="fold" data-t="fold">Panelni yashirish</button>
+  <div class="pb">
+    <div id="ctrl"></div>
+    <div id="cap">
+      <p id="q"></p>
+      <button id="bAns" data-t="ansShow">Javobni koʻrsatish</button>
+      <p id="a" hidden></p>
+      <dl id="nums"></dl>
+    </div>
+  </div>
+</section>
+<div id="photo" hidden>
+  <canvas id="pcv"></canvas>
+  <div id="ring" hidden></div>
+  <p data-t="tapHint">Rasmdagi buyum ustiga bosing — oʻsha nuqtaga shoʻngʻiymiz</p>
+  <button id="bPhotoX" data-t="cancel">Bekor qilish</button>
+</div>
+<div id="qr" hidden>
+  <div class="qbox">
+    <p data-t="qrCap">Telefon kamerasi bilan skanerlang:</p>
+    <div id="qrc"></div>
+    <p id="qurl"></p>
+    <button id="bQRx" data-t="close">Yopish</button>
+  </div>
+</div>
+<input type="file" id="file" accept="image/*" capture="environment" hidden>
+<div id="nogl" hidden>Bu brauzer WebGL 2 ni qoʻllamaydi. Chrome, Edge yoki Firefox ning yangi versiyasida oching.<br>Этот браузер не поддерживает WebGL 2. Откройте в новой версии Chrome, Edge или Firefox.</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $('gl');
+const gl = cv.getContext('webgl2', {antialias: true, alpha: false, xrCompatible: true});
+
+// ---------------------------------------------------------------- matnlar
+const L = {
+  uz: {
+    title: 'Mikroolamga shoʻngʻish', gyro: 'Telefonni burib qarash', cardboard: 'Cardboard (2 ekran)', full: 'Toʻliq ekran',
+    hint: 'Barmoq yoki sichqoncha bilan suring — atrofga qarang. Gʻildirak yoki ikki barmoq — oldinga/orqaga.',
+    fold: 'Panelni yashirish', unfold: 'Panel', ansShow: 'Javobni koʻrsatish', ansHide: 'Javobni yashirish',
+    tapHint: 'Rasmdagi buyum ustiga bosing — oʻsha nuqtaga shoʻngʻiymiz', cancel: 'Bekor qilish',
+    tabs: [['Rangli buyum', 'Optika'], ['Mis sim', 'Elektr'], ['Havo', 'Molekulyar fizika']],
+    photo: 'Buyumni suratga olish', orPick: 'yoki rangni tanlang:', dive: 'Qaytadan shoʻngʻish', follow: 'Bitta zarrani kuzatish',
+    light: 'Yorugʻlik oqimi', speed: 'Animatsiya tezligi', temp: 'Harorat T', cur: 'Tok kuchi I',
+    chosen: 'Tanlangan rang', reflects: 'qaytaradi', specCap: 'Har bir rangning qancha qismi qaytadi:',
+    xrAR: 'AR-koʻzoynakda ochish', xrVR: 'VR-koʻzoynakda ochish',
+    gyroFail: 'Giroskop bu oynada yopiq. Sahifani brauzerda alohida havola (HTTPS) sifatida oching.',
+    xrFail: 'Koʻzoynak rejimi ishga tushmadi: ', nXR: 'Koʻzoynakda',
+    xrOn: 'kontroller (yoki qoʻl) uchida kichik kub — buyumning mikroolami. Uni buyumga tegizib, trigger bosing (yoki barmoqlarni chimchilang) — ichiga shoʻngʻiysiz. Yana trigger — chiqish, yon tugma (grip) — keyingi sahna.',
+    qr: 'QR-kod', qrCap: 'Telefon kamerasi bilan skanerlang:', close: 'Yopish', qrFail: 'QR-kodni chizib boʻlmadi (internet kerak).',
+    camFail: 'Rasmni ochib boʻlmadi.',
+    bins: ['binafsha', 'koʻk', 'havorang', 'yashil', 'sariq', 'toʻq sariq', 'qizil'],
+    names: {red: 'qizil', orange: 'toʻq sariq', yellow: 'sariq', green: 'yashil', cyan: 'havorang', blue: 'koʻk', violet: 'binafsha', pink: 'pushti', white: 'oq', gray: 'kulrang', black: 'qora'},
+    and: 'va',
+    dyeQ: n => `Savol: bu buyum nima uchun ${n} koʻrinadi? Uning molekulalarining oʻzi ${n}mi?`,
+    dyeA0: 'Yoʻq — molekulalarning oʻzi rangsiz. Oq yorugʻlikda hamma rang bor.',
+    dyeAbs: s => `Molekulalar ${s} nurlarni yutadi: elektron yuqori energiya sathiga sakraydi, soʻng bu energiya molekulaning tebranishiga — issiqlikka aylanadi (yutgan molekula silkinib qoladi).`,
+    dyeRef: (s, n) => `${s} nurlar deyarli yutilmaydi — ular qaytib koʻzingizga keladi. Shuning uchun buyum ${n}.`,
+    dyeBlack: 'Deyarli hamma rang yutiladi, koʻzga hech narsa qaytmaydi — buyum qora. Qora kiyim quyoshda shuning uchun tez qiziydi.',
+    dyeWhite: 'Hech bir rang yutilmaydi, hammasi qaytadi — buyum oq.',
+    nE: 'Foton energiyasi', vE: 'E = hc/λ: qizil 650 nm → 1,91 eV; koʻk 460 nm → 2,70 eV',
+    nCnt: 'Hisob', vCnt: (a, r) => `yutildi ${a}, qaytdi ${r}`,
+    nExp: 'Tajriba', vExp: 'Buyumni u yutadigan rangdagi yorugʻlik bilan yoriting — u qora koʻrinadi! Masalan, qizil buyumga yashil lazer yoki yashil plyonkali fonar.',
+    cuQ: 'Savol: tugmani bossangiz, chiroq darhol yonadi. Demak, elektronlar simda juda tez bir tomonga yuguradimi?',
+    cuA: (I, vd) => `Elektronlar tartibsiz juda tez yuguradi (~1,6·10⁶ m/s), lekin bir tomonga siljishi (dreyf) juda sekin: I = ${I} A, S = 1 mm² da v = I/(neS) ≈ ${vd} mm/s — shilliqqurtdan ham sekin! Chiroq darhol yonadi, chunki elektr maydoni simda ~2·10⁸ m/s tezlikda tarqaladi va hamma elektronlar birdaniga siljiy boshlaydi. Elektronlar ionlarga urilib, ularni kuchliroq tebratadi — sim qiziydi (Joul–Lens qonuni).`,
+    nN: 'Erkin elektronlar', vN: 'n = 8,5·10²⁸ m⁻³ (har bir mis atomidan bittadan)',
+    nVd: 'Dreyf tezligi', nVf: 'Tartibsiz harakat tezligi', vVf: '≈ 1,6·10⁶ m/s',
+    nRho: 'Solishtirma qarshilik', nNote: 'Eslatma', vCuNote: 'Rasmda dreyf milliardlab marta kattalashtirilgan; qizil strelka — tok yoʻnalishi, koʻk — elektronlar.',
+    gasQ: 'Savol: xonadagi havo molekulalari qanchalik tez uchadi: piyodadek, avtomobildek yoki tovushdan ham tezmi?',
+    gasA: (T, v, l, z) => `Tovushdan ham tez! T = ${T} K da azot molekulasining oʻrtacha kvadratik tezligi v = √(3RT/M) ≈ ${v} m/s (tovush 343 m/s). Lekin molekula har ${l} nm yoʻl bosib boshqasiga urilib, yoʻnalishini oʻzgartiradi — sekundiga ${z} marta! Shuning uchun xona burchagidagi atir hidi sekin tarqaladi.`,
+    nV: 'v (N₂)', nVO: 'v (O₂)', nL: 'Erkin yugurish yoʻli', nZ: 'Toʻqnashuvlar soni',
+    vGasNote: 'Rasmda molekulalar zichroq joylashgan va harakat ~10¹¹ marta sekinlashtirilgan. Koʻk — azot N₂, qizil — kislorod O₂, binafsha — argon.',
+    perS: '1/s',
+  },
+  ru: {
+    title: 'Погружение в микромир', gyro: 'Смотреть, поворачивая телефон', cardboard: 'Cardboard (2 экрана)', full: 'Во весь экран',
+    hint: 'Ведите пальцем или мышью — оглядывайтесь. Колёсико или два пальца — вперёд/назад.',
+    fold: 'Скрыть панель', unfold: 'Панель', ansShow: 'Показать ответ', ansHide: 'Скрыть ответ',
+    tapHint: 'Нажмите на предмет на снимке — погрузимся в эту точку', cancel: 'Отмена',
+    tabs: [['Цветной предмет', 'Оптика'], ['Медный провод', 'Электричество'], ['Воздух', 'Молекулярная физика']],
+    photo: 'Сфотографировать предмет', orPick: 'или выберите цвет:', dive: 'Погрузиться снова', follow: 'Следить за одной частицей',
+    light: 'Поток света', speed: 'Скорость анимации', temp: 'Температура T', cur: 'Сила тока I',
+    chosen: 'Выбранный цвет', reflects: 'отражает', specCap: 'Какая доля каждого цвета отражается:',
+    xrAR: 'Открыть в AR-очках', xrVR: 'Открыть в VR-очках',
+    gyroFail: 'Гироскоп в этом окне закрыт. Откройте страницу в браузере по отдельной ссылке (HTTPS).',
+    xrFail: 'Режим очков не запустился: ', nXR: 'В очках',
+    xrOn: 'на кончике контроллера (или руки) маленький куб — микромир предмета. Поднесите его к предмету и нажмите курок (или сведите пальцы) — погрузитесь внутрь. Ещё раз курок — выход, боковая кнопка (grip) — следующая сцена.',
+    qr: 'QR-код', qrCap: 'Отсканируйте камерой телефона:', close: 'Закрыть', qrFail: 'Не удалось нарисовать QR-код (нужен интернет).',
+    camFail: 'Не удалось открыть снимок.',
+    bins: ['фиолетовые', 'синие', 'голубые', 'зелёные', 'жёлтые', 'оранжевые', 'красные'],
+    names: {red: 'красный', orange: 'оранжевый', yellow: 'жёлтый', green: 'зелёный', cyan: 'голубой', blue: 'синий', violet: 'фиолетовый', pink: 'розовый', white: 'белый', gray: 'серый', black: 'чёрный'},
+    and: 'и',
+    dyeQ: n => `Вопрос: почему этот предмет — ${n}? Разве его молекулы сами такого цвета?`,
+    dyeA0: 'Нет — сами молекулы бесцветны. В белом свете есть все цвета.',
+    dyeAbs: s => `Молекулы поглощают ${s} лучи: электрон переходит на более высокий энергетический уровень, затем эта энергия переходит в колебания молекулы — в теплоту (поглотившая молекула начинает дрожать).`,
+    dyeRef: (s, n) => `${s} лучи почти не поглощаются — они отражаются и попадают вам в глаза. Поэтому предмет ${n}.`,
+    dyeBlack: 'Поглощаются почти все цвета, в глаз ничего не возвращается — предмет чёрный. Поэтому чёрная одежда на солнце быстро нагревается.',
+    dyeWhite: 'Ни один цвет не поглощается, всё отражается — предмет белый.',
+    nE: 'Энергия фотона', vE: 'E = hc/λ: красный 650 нм → 1,91 эВ; синий 460 нм → 2,70 эВ',
+    nCnt: 'Счёт', vCnt: (a, r) => `поглощено ${a}, отражено ${r}`,
+    nExp: 'Опыт', vExp: 'Осветите предмет светом того цвета, который он поглощает, — он покажется чёрным! Например, красный предмет — зелёным лазером или фонариком с зелёной плёнкой.',
+    cuQ: 'Вопрос: нажимаете выключатель — лампа загорается сразу. Значит, электроны очень быстро бегут по проводу в одну сторону?',
+    cuA: (I, vd) => `Электроны хаотически движутся очень быстро (~1,6·10⁶ м/с), но их смещение в одну сторону (дрейф) очень медленное: при I = ${I} А и S = 1 мм² v = I/(neS) ≈ ${vd} мм/с — медленнее улитки! Лампа загорается сразу, потому что электрическое поле распространяется по проводу со скоростью ~2·10⁸ м/с и все электроны начинают смещаться одновременно. Электроны ударяются об ионы и раскачивают их сильнее — провод нагревается (закон Джоуля–Ленца).`,
+    nN: 'Свободные электроны', vN: 'n = 8,5·10²⁸ м⁻³ (по одному от каждого атома меди)',
+    nVd: 'Скорость дрейфа', nVf: 'Скорость хаотического движения', vVf: '≈ 1,6·10⁶ м/с',
+    nRho: 'Удельное сопротивление', nNote: 'Примечание', vCuNote: 'На рисунке дрейф увеличен в миллиарды раз; красная стрелка — направление тока, синяя — электроны.',
+    gasQ: 'Вопрос: как быстро летают молекулы воздуха в комнате: как пешеход, как автомобиль или быстрее звука?',
+    gasA: (T, v, l, z) => `Быстрее звука! При T = ${T} К среднеквадратичная скорость молекулы азота v = √(3RT/M) ≈ ${v} м/с (звук 343 м/с). Но молекула, пролетев всего ${l} нм, сталкивается с другой и меняет направление — ${z} раз в секунду! Поэтому запах духов из угла комнаты распространяется медленно.`,
+    nV: 'v (N₂)', nVO: 'v (O₂)', nL: 'Длина свободного пробега', nZ: 'Число столкновений',
+    vGasNote: 'На рисунке молекулы расположены теснее, а движение замедлено в ~10¹¹ раз. Синие — азот N₂, красные — кислород O₂, фиолетовые — аргон.',
+    perS: '1/с',
+  }
+};
+let lang = 'uz';
+const tr = k => L[lang][k];
+const fmt = (x, d = 0) => x.toFixed(d).replace('.', ',');
+const SUP = {'-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹'};
+function sci(x, d = 1) {
+  const e = Math.floor(Math.log10(Math.abs(x)));
+  const m = x / 10 ** e;
+  return fmt(m, d) + '·10' + String(e).split('').map(c => SUP[c]).join('');
+}
+function list(a) {
+  if (a.length < 2) return a.join('');
+  return a.slice(0, -1).join(', ') + ' ' + tr('and') + ' ' + a[a.length - 1];
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+function toast(msg, ms = 4500) {
+  const t = $('toast');
+  t.textContent = msg; t.hidden = false; t.style.opacity = 1;
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => { t.style.opacity = 0; setTimeout(() => t.hidden = true, 400); }, ms);
+}
+
+if (!gl) {
+  $('nogl').hidden = false;
+} else {
+
+// ---------------------------------------------------------------- matematika
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const nrm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
+function gauss() { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); }
+function randDir() { const z = rnd(-1, 1), a = rnd(0, 2 * Math.PI), r = Math.sqrt(1 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; }
+function persp(fy, as, n, f) { const t = 1 / Math.tan(fy / 2), q = 1 / (n - f); return new Float32Array([t / as, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) * q, -1, 0, 0, 2 * f * n * q, 0]); }
+function viewM(r, u, b, p) { return new Float32Array([r[0], u[0], b[0], 0, r[1], u[1], b[1], 0, r[2], u[2], b[2], 0, -dot(r, p), -dot(u, p), -dot(b, p), 1]); }
+function mmul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+function qmul(a, b) { return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; }
+function qrot(q, v) {
+  const [x, y, z, w] = q;
+  const ix = w * v[0] + y * v[2] - z * v[1], iy = w * v[1] + z * v[0] - x * v[2], iz = w * v[2] + x * v[1] - y * v[0], iw = -x * v[0] - y * v[1] - z * v[2];
+  return [ix * w + iw * -x + iy * -z - iz * -y, iy * w + iw * -y + iz * -x - ix * -z, iz * w + iw * -z + ix * -y - iy * -x];
+}
+function randQuat() { const u1 = Math.random(), u2 = Math.random(), u3 = Math.random(); const a = Math.sqrt(1 - u1), b = Math.sqrt(u1); return [a * Math.sin(2 * Math.PI * u2), a * Math.cos(2 * Math.PI * u2), b * Math.sin(2 * Math.PI * u3), b * Math.cos(2 * Math.PI * u3)]; }
+const wrapB = (v, B) => v - 2 * B * Math.floor((v + B) / (2 * B));
+
+// ---------------------------------------------------------------- WebGL
+function prog(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(p, sh);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name; u[nm] = gl.getUniformLocation(p, nm); }
+  return {p, u};
+}
+const SPH = prog(`#version 300 es
+layout(location=0) in vec3 p;
+layout(location=1) in vec4 ip;
+layout(location=2) in vec4 ic;
+uniform mat4 uP, uV;
+out vec3 vN; out vec3 vC; out float vG; out vec3 vW;
+void main(){ vec3 w = ip.xyz + p*ip.w; vN = p; vC = ic.rgb; vG = ic.a; vW = w; gl_Position = uP*uV*vec4(w,1.); }`,
+`#version 300 es
+precision highp float;
+in vec3 vN; in vec3 vC; in float vG; in vec3 vW;
+uniform vec3 uEye, uFog; uniform float uFogD;
+out vec4 o;
+void main(){
+  vec3 n = normalize(vN), L = normalize(vec3(.45,.8,.4)), V = normalize(uEye - vW);
+  float d = max(dot(n,L),0.), rim = pow(1. - max(dot(n,V),0.), 2.5);
+  float sp = pow(max(dot(reflect(-L,n),V),0.), 28.);
+  vec3 c = vC*(.22 + .78*d) + .35*sp + rim*vC*.55;
+  c = mix(c, vC*1.25, clamp(vG,0.,1.));
+  float f = exp(-length(uEye - vW)*uFogD);
+  o = vec4(mix(uFog, c, f), 1.);
+}`);
+const GLW = prog(`#version 300 es
+layout(location=0) in vec2 q;
+layout(location=1) in vec4 ip;
+layout(location=2) in vec4 ic;
+uniform mat4 uP, uV; uniform float uS;
+out vec2 vq; out vec4 vc; out float vz;
+void main(){ vec4 v = uV*vec4(ip.xyz,1.); vz = -v.z/uS; v.xy += q*ip.w*uS; vq = q; vc = ic; gl_Position = uP*v; }`,
+`#version 300 es
+precision highp float;
+in vec2 vq; in vec4 vc; in float vz;
+uniform float uFogD;
+out vec4 o;
+void main(){ float r = dot(vq,vq); float a = exp(-r*4.5)*(1. - smoothstep(.75,1.,r))*vc.a*exp(-vz*uFogD); o = vec4(vc.rgb*a, a); }`);
+
+function icosphere(n) {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const v = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(nrm);
+  let f = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  for (let k = 0; k < n; k++) {
+    const cache = new Map();
+    const mid = (a, b) => {
+      const key = a < b ? a + '_' + b : b + '_' + a;
+      if (cache.has(key)) return cache.get(key);
+      v.push(nrm([(v[a][0] + v[b][0]) / 2, (v[a][1] + v[b][1]) / 2, (v[a][2] + v[b][2]) / 2]));
+      cache.set(key, v.length - 1);
+      return v.length - 1;
+    };
+    const nf = [];
+    for (const [a, b, c] of f) { const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); nf.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]); }
+    f = nf;
+  }
+  return {pos: new Float32Array(v.flat()), idx: new Uint16Array(f.flat())};
+}
+const ico = icosphere(2);
+const meshBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, meshBuf); gl.bufferData(gl.ARRAY_BUFFER, ico.pos, gl.STATIC_DRAW);
+const quadBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+class Batch {
+  constructor(max, sphere) {
+    this.max = max; this.n = 0; this.data = new Float32Array(max * 8);
+    this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
+    if (sphere) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, meshBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+      const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ico.idx, gl.STATIC_DRAW);
+    } else {
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+    }
+    this.buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(2, 1);
+    gl.bindVertexArray(null);
+  }
+  add(x, y, z, r, cr, cg, cb, g) {
+    if (this.n >= this.max) return;
+    const d = this.data, o = this.n * 8;
+    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = r; d[o + 4] = cr; d[o + 5] = cg; d[o + 6] = cb; d[o + 7] = g;
+    this.n++;
+  }
+  upload() { gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data, 0, this.n * 8); }
+}
+const spheres = new Batch(5000, true), glows = new Batch(4000, false);
+
+function drawView(P, V, eye, fogD, fog, s = 1) {
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+  gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+  gl.useProgram(SPH.p);
+  gl.uniformMatrix4fv(SPH.u.uP, false, P); gl.uniformMatrix4fv(SPH.u.uV, false, V);
+  gl.uniform3fv(SPH.u.uEye, eye); gl.uniform3fv(SPH.u.uFog, fog); gl.uniform1f(SPH.u.uFogD, fogD);
+  gl.bindVertexArray(spheres.vao);
+  gl.drawElementsInstanced(gl.TRIANGLES, ico.idx.length, gl.UNSIGNED_SHORT, 0, spheres.n);
+  gl.disable(gl.CULL_FACE);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
+  gl.useProgram(GLW.p);
+  gl.uniformMatrix4fv(GLW.u.uP, false, P); gl.uniformMatrix4fv(GLW.u.uV, false, V); gl.uniform1f(GLW.u.uFogD, fogD * .6); gl.uniform1f(GLW.u.uS, s);
+  gl.bindVertexArray(glows.vao);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, glows.n);
+  gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
+}
+
+// ---------------------------------------------------------------- holat
+const P = {light: 1, speed: 1, Tcu: 293, I: 4, Tgas: 293, follow: true};
+let objRGB = [205, 35, 40];
+let simT = 0;
+
+// spektr bo'laklari
+function wlRGB(l) {
+  let r = 0, g = 0, b = 0;
+  if (l < 440) { r = -(l - 440) / 60; b = 1; } else if (l < 490) { g = (l - 440) / 50; b = 1; } else if (l < 510) { g = 1; b = -(l - 510) / 20; } else if (l < 580) { r = (l - 510) / 70; g = 1; } else if (l < 645) { r = 1; g = -(l - 645) / 65; } else r = 1;
+  const f = l < 420 ? .3 + .7 * (l - 380) / 40 : l > 700 ? .3 + .7 * (780 - l) / 80 : 1;
+  return [r * f, g * f, b * f];
+}
+const BINS = [420, 460, 490, 530, 575, 605, 650].map(l => { const c = wlRGB(l); return {l, c, lin: c.map(v => v ** 2.2)}; });
+let Rb = BINS.map(() => .5);
+function colorName(rgb) {
+  const [r, g, b] = rgb.map(v => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  const s = d < 1e-6 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (mx < .16) return 'black';
+  if (s < .2 || d < .08) return l > .75 ? 'white' : l < .2 ? 'black' : 'gray';
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  if (h < 15 || h >= 340) return 'red';
+  if (h < 42) return 'orange';
+  if (h < 70) return 'yellow';
+  if (h < 165) return 'green';
+  if (h < 200) return 'cyan';
+  if (h < 255) return 'blue';
+  if (h < 290) return 'violet';
+  return 'pink';
+}
+function setObj(rgb) {
+  objRGB = rgb.map(v => Math.round(v));
+  const lin = objRGB.map(v => (v / 255) ** 2.2), mx = Math.max(...lin, 1e-4), ch = lin.map(v => v / mx);
+  const br = Math.min(1, Math.max(.04, Math.sqrt(mx) * 1.15));
+  Rb = BINS.map(b => br * (ch[0] * b.lin[0] + ch[1] * b.lin[1] + ch[2] * b.lin[2]) / (b.lin[0] + b.lin[1] + b.lin[2]));
+  SC.dye.cnt = {a: 0, r: 0};
+}
+
+// ---------------------------------------------------------------- 1. Rangli buyum: bo'yoq molekulalari
+const ATOM = {C: [.33, [.45, .48, .53]], N: [.31, [.3, .46, .97]], O: [.30, [.93, .28, .22]], H: [.22, [.9, .92, .95]]};
+const DYE_T = (() => {
+  const A = [], k = .45, put = (e, x, y) => A.push([e, x * k, y * k, 0]);
+  for (const [cx, link, para] of [[-2.55, 0, Math.PI], [2.55, Math.PI, 0]]) {
+    for (let i = 0; i < 6; i++) {
+      const th = i * Math.PI / 3, cs = Math.cos(th), sn = Math.sin(th);
+      put('C', cx + 1.05 * cs, 1.05 * sn);
+      if (Math.abs(Math.cos(th - link) - 1) < 1e-6 || Math.abs(Math.cos(th - para) - 1) < 1e-6) continue;
+      put('H', cx + 1.95 * cs, 1.95 * sn);
+    }
+  }
+  put('N', -.62, .35); put('N', .62, -.35);
+  put('O', -4.75, 0); put('H', -5.35, .75);
+  put('N', 4.75, 0); put('H', 5.3, .8); put('H', 5.3, -.8);
+  return A;
+})();
+const SC = {};
+SC.dye = {
+  B: 10, bg: [.035, .045, .06], fog: .045, yaw: 0, pitch: -.15,
+  init() {
+    this.mols = []; this.ph = []; this.acc = 0; this.cnt = {a: 0, r: 0};
+    let tries = 0;
+    while (this.mols.length < 42 && tries++ < 5000) {
+      const c = [rnd(-9, 9), rnd(-9, 9), rnd(-9, 9)];
+      if (Math.hypot(...c) < 4.6) continue;
+      if (this.mols.some(m => Math.hypot(m.c[0] - c[0], m.c[1] - c[1], m.c[2] - c[2]) < 3.4)) continue;
+      const q = randQuat();
+      this.mols.push({c, i: this.mols.length, ex: 0, exc: [1, 1, 1], heat: 0,
+        at: DYE_T.map(([e, x, y, z]) => ({e, o: qrot(q, [x, y, z]), ph: [rnd(0, 6.3), rnd(0, 6.3), rnd(0, 6.3)], w: rnd(7, 12)}))});
+    }
+  },
+  step(dt) {
+    const B = this.B;
+    this.acc += dt * 26 * P.light;
+    while (this.acc > 1 && this.ph.length < 520) {
+      this.acc--;
+      this.ph.push({p: [rnd(-B, B), B, rnd(-B, B)], d: nrm([rnd(-.25, .25), -1, rnd(-.25, .25)]), b: Math.floor(Math.random() * 7), last: -1});
+    }
+    if (this.acc > 1) this.acc = 0;
+    const v = 6.5 * dt;
+    for (let k = this.ph.length - 1; k >= 0; k--) {
+      const f = this.ph[k];
+      f.p[0] += f.d[0] * v; f.p[1] += f.d[1] * v; f.p[2] += f.d[2] * v;
+      if (Math.abs(f.p[0]) > B || Math.abs(f.p[1]) > B + .01 || Math.abs(f.p[2]) > B) { this.ph.splice(k, 1); continue; }
+      for (const m of this.mols) {
+        if (m.i === f.last) continue;
+        const dx = f.p[0] - m.c[0], dy = f.p[1] - m.c[1], dz = f.p[2] - m.c[2];
+        if (dx * dx + dy * dy + dz * dz > 2.2) continue;
+        f.last = m.i;
+        if (Math.random() < Rb[f.b]) {
+          const phi = rnd(0, 2 * Math.PI), s = Math.sqrt(Math.random());
+          f.d = [Math.cos(phi) * s, Math.sqrt(1 - s * s), Math.sin(phi) * s];
+          this.cnt.r++;
+        } else {
+          m.ex = 1; m.exc = BINS[f.b].c; m.heat = Math.min(1.6, m.heat + .45);
+          this.cnt.a++;
+          this.ph.splice(k, 1);
+        }
+        break;
+      }
+    }
+    for (const m of this.mols) { m.ex = Math.max(0, m.ex - dt * 1.8); m.heat *= Math.exp(-dt / 3); }
+  },
+  draw() {
+    const t = simT;
+    for (const m of this.mols) {
+      const amp = .022 + .1 * m.heat, ex = m.ex * .65;
+      for (const a of m.at) {
+        const A = ATOM[a.e], c = A[1];
+        spheres.add(m.c[0] + a.o[0] + amp * Math.sin(a.w * t + a.ph[0]), m.c[1] + a.o[1] + amp * Math.sin(a.w * 1.13 * t + a.ph[1]), m.c[2] + a.o[2] + amp * Math.sin(a.w * .91 * t + a.ph[2]),
+          A[0], c[0] + (m.exc[0] - c[0]) * ex, c[1] + (m.exc[1] - c[1]) * ex, c[2] + (m.exc[2] - c[2]) * ex, m.ex * .5);
+      }
+      if (m.ex > .02) glows.add(m.c[0], m.c[1], m.c[2], 2.6, m.exc[0], m.exc[1], m.exc[2], m.ex * .9);
+    }
+    for (const f of this.ph) {
+      const c = BINS[f.b].c;
+      glows.add(f.p[0], f.p[1], f.p[2], .55, c[0], c[1], c[2], 1.4);
+      for (let k = 1; k <= 3; k++) glows.add(f.p[0] - f.d[0] * .3 * k, f.p[1] - f.d[1] * .3 * k, f.p[2] - f.d[2] * .3 * k, .42, c[0], c[1], c[2], 1 - k * .25);
+    }
+  },
+  ctrls: [['light', 'light', .2, 3, .1, v => fmt(v, 1) + '×']],
+  extra() {
+    const nm = L[lang].names[colorName(objRGB)];
+    const chips = [[205, 35, 40], [240, 125, 20], [245, 205, 30], [40, 160, 60], [40, 170, 210], [35, 80, 210], [130, 50, 190], [235, 235, 235], [25, 25, 28]];
+    return `<div class="row"><button class="main" id="bPhoto">${esc(tr('photo'))}</button><button id="bDive">${esc(tr('dive'))}</button></div>
+      <div class="row"><span>${esc(tr('orPick'))}</span><div class="chips">${chips.map(c => `<button class="chip" data-c="${c.join(',')}" style="background:rgb(${c.join(',')})" aria-label="${esc(L[lang].names[colorName(c)])}" aria-pressed="${c.join() === objRGB.join()}"></button>`).join('')}</div></div>
+      <div class="row"><span class="swatch" style="background:rgb(${objRGB.join(',')})"></span>${esc(tr('chosen'))}: <b>&nbsp;${esc(nm)}</b></div>
+      <div>${esc(tr('specCap'))}</div>
+      <div class="spec">${BINS.map((b, i) => `<div><div class="bar"><i style="height:${Math.round(Rb[i] * 100)}%;background:rgb(${b.c.map(v => Math.round(v * 255)).join(',')})"></i></div><small>${Math.round(Rb[i] * 100)}%</small></div>`).join('')}</div>`;
+  },
+  cap() {
+    const nm = L[lang].names[colorName(objRGB)];
+    const abs = BINS.map((b, i) => i).filter(i => Rb[i] < .3).map(i => L[lang].bins[i]);
+    const ref = BINS.map((b, i) => i).filter(i => Rb[i] > .55).map(i => L[lang].bins[i]);
+    let a = tr('dyeA0') + ' ';
+    if (!ref.length) a += tr('dyeBlack');
+    else if (!abs.length) a += tr('dyeWhite');
+    else { const r = list(ref); a += L[lang].dyeAbs(list(abs)) + ' ' + L[lang].dyeRef(r[0].toUpperCase() + r.slice(1), nm); }
+    return {q: L[lang].dyeQ(nm), a, nums: [[tr('nE'), tr('vE')], [tr('nCnt'), L[lang].vCnt(this.cnt.a, this.cnt.r)], [tr('nExp'), tr('vExp')]]};
+  }
+};
+
+// ---------------------------------------------------------------- 2. Mis sim: ionlar va elektronlar
+SC.cu = {
+  B: 9, bg: [.06, .04, .035], fog: .055, yaw: Math.PI / 2, pitch: 0, pos: [0, .75, .75],
+  init() {
+    const a = 3, B = this.B;
+    this.ions = [];
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) for (let k = 0; k < 6; k++)
+      for (const o of [[0, 0, 0], [.5, .5, 0], [.5, 0, .5], [0, .5, .5]])
+        this.ions.push({s: [-B + a * (i + .5 + o[0]), -B + a * (j + .5 + o[1]), -B + a * (k + .5 + o[2])], ph: [rnd(0, 6.3), rnd(0, 6.3), rnd(0, 6.3)], w: rnd(8, 12), kick: 0});
+    this.el = [];
+    for (let n = 0; n < 300; n++) { const d = randDir(); this.el.push({p: [rnd(-B, B), rnd(-B, B), rnd(-B, B)], v: d.map(x => x * 5)}); }
+    this.el[0].u = this.el[0].p.slice(); this.trail = []; this.tt = 0; this.flash = [];
+  },
+  tau() { return Math.min(1.2, Math.max(.06, .35 * 293 / P.Tcu)); },
+  step(dt) {
+    const B = this.B, tau = this.tau(), vd = 1.4 * P.I / 10, acc = -vd / tau, kick = .16 * (P.I / 10) ** 2;
+    for (const [n, e] of this.el.entries()) {
+      e.v[0] += acc * dt;
+      const dp = [e.v[0] * dt, e.v[1] * dt, e.v[2] * dt];
+      e.p[0] = wrapB(e.p[0] + dp[0], B); e.p[1] = wrapB(e.p[1] + dp[1], B); e.p[2] = wrapB(e.p[2] + dp[2], B);
+      if (n === 0) { e.u[0] += dp[0]; e.u[1] += dp[1]; e.u[2] += dp[2]; }
+      if (Math.random() < dt / tau) {
+        e.v = randDir().map(x => x * 5);
+        if (kick > .003) {
+          let best = null, bd = 1e9;
+          for (const io of this.ions) { const d = (io.s[0] - e.p[0]) ** 2 + (io.s[1] - e.p[1]) ** 2 + (io.s[2] - e.p[2]) ** 2; if (d < bd) { bd = d; best = io; } }
+          best.kick = Math.min(.4, best.kick + kick);
+          if (this.flash.length < 60) this.flash.push({p: e.p.slice(), life: .3});
+        }
+      }
+    }
+    for (const io of this.ions) io.kick *= Math.exp(-dt / 1.2);
+    for (const f of this.flash) f.life -= dt;
+    this.flash = this.flash.filter(f => f.life > 0);
+    this.tt += dt;
+    if (this.tt > .04) { this.tt = 0; this.trail.push(this.el[0].u.slice()); if (this.trail.length > 170) this.trail.shift(); }
+  },
+  draw() {
+    const t = simT, base = .07 * Math.sqrt(P.Tcu / 293);
+    for (const io of this.ions) {
+      const A = base + io.kick, h = Math.min(1, io.kick * 3);
+      spheres.add(io.s[0] + A * Math.sin(io.w * t + io.ph[0]), io.s[1] + A * Math.sin(io.w * 1.1 * t + io.ph[1]), io.s[2] + A * Math.sin(io.w * .93 * t + io.ph[2]),
+        .48, .82 + .18 * h, .5 + .3 * h, .3 + .12 * h, h * .5);
+    }
+    for (const e of this.el) {
+      spheres.add(e.p[0], e.p[1], e.p[2], .11, .6, .85, 1, 1);
+      glows.add(e.p[0], e.p[1], e.p[2], .5, .3, .7, 1, .9);
+    }
+    for (const f of this.flash) glows.add(f.p[0], f.p[1], f.p[2], .9, 1, .6, .25, f.life * 2.5);
+    if (P.follow) this.drawTrail(this.el[0]);
+  },
+  drawTrail(e) {
+    glows.add(e.p[0], e.p[1], e.p[2], 1.4, 1, .85, .2, 1.2);
+    const n = this.trail.length;
+    for (let k = 0; k < n; k++) { const q = this.trail[k]; glows.add(e.p[0] + q[0] - e.u[0], e.p[1] + q[1] - e.u[1], e.p[2] + q[2] - e.u[2], .28, 1, .85, .2, .15 + .6 * k / n); }
+  },
+  ctrls: [['Tcu', 'temp', 77, 600, 1, v => fmt(v) + ' K'], ['I', 'cur', 0, 10, .5, v => fmt(v, 1) + (lang === 'uz' ? ' A' : ' А')]],
+  extra() { return followBtn(); },
+  cap() {
+    const vd = P.I / (8.5e28 * 1.602e-19 * 1e-6) * 1e3;
+    const rho = 1.68e-8 * P.Tcu / 293;
+    return {q: tr('cuQ'), a: L[lang].cuA(fmt(P.I, 1), fmt(vd, 3)),
+      nums: [[tr('nN'), tr('vN')], [tr('nVd'), fmt(vd, 3) + (lang === 'uz' ? ' mm/s' : ' мм/с')], [tr('nVf'), tr('vVf')], [tr('nRho'), sci(rho, 2) + (lang === 'uz' ? ' Om·m' : ' Ом·м')], [tr('nNote'), tr('vCuNote')]]};
+  }
+};
+
+// ---------------------------------------------------------------- 3. Havo: gaz molekulalari
+const RG = 8.314, VS = 140;
+SC.gas = {
+  B: 11, bg: [.025, .045, .08], fog: .04, yaw: 0, pitch: 0,
+  init() {
+    const B = this.B;
+    this.m = [];
+    for (let n = 0; n < 150; n++) {
+      const r = Math.random(), type = n === 0 ? 'N' : n < 3 ? 'A' : r < .785 ? 'N' : 'O';
+      const M = type === 'N' ? .028 : type === 'O' ? .032 : .04;
+      let p;
+      do { p = [rnd(-B, B), rnd(-B, B), rnd(-B, B)]; } while (Math.hypot(...p) < 2 || this.m.some(o => Math.hypot(o.p[0] - p[0], o.p[1] - p[1], o.p[2] - p[2]) < 1.4));
+      const s = Math.sqrt(RG * P.Tgas / M) / VS, ax = randDir();
+      this.m.push({type, M, p, v: [gauss() * s, gauss() * s, gauss() * s], ax, w: nrm(cross(ax, randDir())), om: rnd(2, 5), rc: type === 'A' ? .6 : .62});
+    }
+    this.T = P.Tgas;
+    this.m[0].u = this.m[0].p.slice(); this.trail = []; this.tt = 0;
+  },
+  setT(T) {
+    const f = Math.sqrt(T / this.T);
+    for (const o of this.m) { o.v = o.v.map(x => x * f); o.om *= f; }
+    this.T = T;
+  },
+  step(dt) {
+    const B = this.B, M = this.m, n = M.length;
+    for (const o of M) {
+      const dp = [o.v[0] * dt, o.v[1] * dt, o.v[2] * dt];
+      o.p = [wrapB(o.p[0] + dp[0], B), wrapB(o.p[1] + dp[1], B), wrapB(o.p[2] + dp[2], B)];
+      if (o.u) { o.u[0] += dp[0]; o.u[1] += dp[1]; o.u[2] += dp[2]; }
+      const th = o.om * dt, c = Math.cos(th), s = Math.sin(th), wx = cross(o.w, o.ax);
+      o.ax = nrm([o.ax[0] * c + wx[0] * s, o.ax[1] * c + wx[1] * s, o.ax[2] * c + wx[2] * s]);
+    }
+    for (let i = 0; i < n; i++) {
+      const a = M[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = M[j];
+        let dx = b.p[0] - a.p[0], dy = b.p[1] - a.p[1], dz = b.p[2] - a.p[2];
+        dx -= 2 * B * Math.round(dx / (2 * B)); dy -= 2 * B * Math.round(dy / (2 * B)); dz -= 2 * B * Math.round(dz / (2 * B));
+        const R = a.rc + b.rc, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 >= R * R || d2 < 1e-8) continue;
+        const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, nz = dz / d;
+        const vr = (b.v[0] - a.v[0]) * nx + (b.v[1] - a.v[1]) * ny + (b.v[2] - a.v[2]) * nz;
+        if (vr < 0) {
+          const J = -2 * vr / (1 / a.M + 1 / b.M);
+          a.v[0] -= J / a.M * nx; a.v[1] -= J / a.M * ny; a.v[2] -= J / a.M * nz;
+          b.v[0] += J / b.M * nx; b.v[1] += J / b.M * ny; b.v[2] += J / b.M * nz;
+        }
+        const ov = (R - d) / 2;
+        a.p = [wrapB(a.p[0] - nx * ov, B), wrapB(a.p[1] - ny * ov, B), wrapB(a.p[2] - nz * ov, B)];
+        b.p = [wrapB(b.p[0] + nx * ov, B), wrapB(b.p[1] + ny * ov, B), wrapB(b.p[2] + nz * ov, B)];
+      }
+    }
+    this.tt += dt;
+    if (this.tt > .04) { this.tt = 0; this.trail.push(M[0].u.slice()); if (this.trail.length > 170) this.trail.shift(); }
+  },
+  draw() {
+    for (const o of this.m) {
+      if (o.type === 'A') { spheres.add(o.p[0], o.p[1], o.p[2], .55, .68, .5, .95, 0); continue; }
+      const c = o.type === 'N' ? [.33, .5, .97] : [.93, .3, .25], h = .33;
+      spheres.add(o.p[0] + o.ax[0] * h, o.p[1] + o.ax[1] * h, o.p[2] + o.ax[2] * h, .42, c[0], c[1], c[2], 0);
+      spheres.add(o.p[0] - o.ax[0] * h, o.p[1] - o.ax[1] * h, o.p[2] - o.ax[2] * h, .42, c[0], c[1], c[2], 0);
+    }
+    if (P.follow) SC.cu.drawTrail.call(this, this.m[0]);
+  },
+  ctrls: [['Tgas', 'temp', 50, 1000, 10, v => fmt(v) + ' K']],
+  extra() { return followBtn(); },
+  cap() {
+    const T = P.Tgas, v = Math.sqrt(3 * RG * T / .028), vO = Math.sqrt(3 * RG * T / .032);
+    const lam = 1.380649e-23 * T / (Math.SQRT2 * Math.PI * (3.7e-10) ** 2 * 101325), vav = Math.sqrt(8 * RG * T / (Math.PI * .028)), z = vav / lam;
+    const ms = lang === 'uz' ? ' m/s' : ' м/с', nm = lang === 'uz' ? ' nm' : ' нм';
+    return {q: tr('gasQ'), a: L[lang].gasA(fmt(T), fmt(v), fmt(lam * 1e9), sci(z, 1)),
+      nums: [[tr('nV'), fmt(v) + ms], [tr('nVO'), fmt(vO) + ms], [tr('nL'), fmt(lam * 1e9) + nm], [tr('nZ'), sci(z, 1) + ' ' + tr('perS')], [tr('nNote'), tr('vGasNote')]]};
+  }
+};
+function followBtn() { return `<div class="row"><button id="bFollow" aria-pressed="${P.follow}">${esc(tr('follow'))}</button></div>`; }
+
+// ---------------------------------------------------------------- kamera
+const ORDER = ['dye', 'cu', 'gas'];
+let cur = 'dye';
+const cam = {yaw: 0, pitch: 0, pos: [0, 0, 0]};
+let dive = 1, gyro = null, gyroOn = false, yawOff = 0, stereo = false, idle = 0;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function gyroQuat() {
+  const d = Math.PI / 180, x = gyro.b * d, y = gyro.a * d, z = -gyro.g * d;
+  const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2), s1 = Math.sin(x / 2), s2 = Math.sin(y / 2), s3 = Math.sin(z / 2);
+  let q = [s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 - s1 * s2 * c3, c1 * c2 * c3 + s1 * s2 * s3];
+  q = qmul(q, [-Math.SQRT1_2, 0, 0, Math.SQRT1_2]);
+  const or = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * d;
+  return qmul(q, [0, 0, -Math.sin(or / 2), Math.cos(or / 2)]);
+}
+function basis() {
+  if (gyroOn && gyro) {
+    const Q = qmul([0, Math.sin(yawOff / 2), 0, Math.cos(yawOff / 2)], gyroQuat());
+    return [qrot(Q, [1, 0, 0]), qrot(Q, [0, 1, 0]), qrot(Q, [0, 0, 1])];
+  }
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const f = [sy * cp, sp, -cy * cp], r = [cy, 0, sy];
+  return [r, cross(r, f), [-f[0], -f[1], -f[2]]];
+}
+function startDive() { dive = 0; }
+
+// ---------------------------------------------------------------- panel
+function buildTabs() {
+  $('tabs').innerHTML = ORDER.map((k, i) => `<button data-s="${k}" aria-pressed="${k === cur}">${esc(L[lang].tabs[i][0])}<small>${esc(L[lang].tabs[i][1])}</small></button>`).join('');
+}
+function slider(id, key, lo, hi, st, f) {
+  return `<label class="sl"><span>${esc(tr(key))}</span><input type="range" id="s_${id}" min="${lo}" max="${hi}" step="${st}" value="${P[id]}"><output id="o_${id}">${esc(f(P[id]))}</output></label>`;
+}
+function buildCtrl() {
+  const S = SC[cur];
+  $('ctrl').innerHTML = S.ctrls.map(c => slider(...c)).join('') + slider('speed', 'speed', .1, 2, .05, v => fmt(v, 2) + '×') + S.extra();
+  buildCap();
+}
+let ansOpen = false;
+function buildCap() {
+  const c = SC[cur].cap();
+  $('q').textContent = c.q;
+  $('a').textContent = c.a;
+  $('a').hidden = !ansOpen;
+  $('bAns').textContent = tr(ansOpen ? 'ansHide' : 'ansShow');
+  const nums = xrMode ? c.nums.concat([[tr('nXR'), tr('xrOn')]]) : c.nums;
+  $('nums').innerHTML = nums.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+}
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = tr(e.dataset.t); });
+  $('bLang').textContent = lang === 'uz' ? 'Рус' : 'Oʻzb';
+  $('fold').textContent = tr($('panel').classList.contains('min') ? 'unfold' : 'fold');
+  document.title = tr('title');
+  $('bXR').textContent = tr(xrMode === 'immersive-ar' ? 'xrAR' : 'xrVR');
+  buildTabs(); buildCtrl();
+}
+function setScene(k, keepDive) {
+  cur = k;
+  const S = SC[k];
+  if (!S.mols && !S.ions && !S.m) S.init();
+  cam.yaw = S.yaw; cam.pitch = S.pitch; cam.pos = (S.pos || [0, 0, 0]).slice();
+  ansOpen = false;
+  $('cmp').hidden = k !== 'cu';
+  buildTabs(); buildCtrl();
+  if (!keepDive) startDive();
+}
+
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (b && b.dataset.s !== cur) setScene(b.dataset.s); });
+$('ctrl').addEventListener('input', e => {
+  const id = e.target.id.replace('s_', '');
+  if (!(id in P)) return;
+  P[id] = +e.target.value;
+  if (id === 'Tgas' && SC.gas.m) SC.gas.setT(P.Tgas);
+  const c = (SC[cur].ctrls.find(x => x[0] === id) || [0, 0, 0, 0, 0, v => fmt(v, 2) + '×'])[5];
+  $('o_' + id).textContent = c(P[id]);
+  buildCap();
+});
+$('ctrl').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'bPhoto') $('file').click();
+  else if (b.id === 'bDive') startDive();
+  else if (b.id === 'bFollow') { P.follow = !P.follow; b.setAttribute('aria-pressed', P.follow); }
+  else if (b.dataset.c) { setObj(b.dataset.c.split(',').map(Number)); buildCtrl(); startDive(); }
+});
+$('bAns').onclick = () => { ansOpen = !ansOpen; buildCap(); };
+$('fold').onclick = () => { const p = $('panel'); p.classList.toggle('min'); $('fold').textContent = tr(p.classList.contains('min') ? 'unfold' : 'fold'); };
+$('bLang').onclick = () => { lang = lang === 'uz' ? 'ru' : 'uz'; applyLang(); };
+$('bFull').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };
+setInterval(() => { if (cur === 'dye' && !document.hidden) { const c = SC.dye.cap(); const dd = $('nums').querySelectorAll('dd'); if (dd[1]) dd[1].textContent = c.nums[1][1]; } }, 400);
+
+// ---------------------------------------------------------------- surat: buyumga bosish -> rang -> sho'ng'ish
+let picking = false;
+$('file').onchange = e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => { showPhoto(im); URL.revokeObjectURL(url); };
+  im.onerror = () => toast(tr('camFail'));
+  im.src = url;
+};
+function showPhoto(im) {
+  const ov = $('photo'), pc = $('pcv'), w = innerWidth, h = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  pc.width = Math.round(w * dpr); pc.height = Math.round(h * dpr); pc.style.width = w + 'px'; pc.style.height = h + 'px';
+  const ctx = pc.getContext('2d', {willReadFrequently: true});
+  const s = Math.min(w / im.width, h / im.height), dw = im.width * s, dh = im.height * s;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, pc.width, pc.height);
+  ctx.drawImage(im, (w - dw) / 2 * dpr, (h - dh) / 2 * dpr, dw * dpr, dh * dpr);
+  pc.style.transition = 'none'; pc.style.transform = ''; pc.style.filter = '';
+  ov.style.transition = 'none'; ov.style.opacity = 1; ov.hidden = false; $('ring').hidden = true;
+  ov.querySelector('p').hidden = false;
+  picking = true;
+}
+$('pcv').addEventListener('pointerdown', e => {
+  if (!picking) return;
+  picking = false;
+  const pc = $('pcv'), r = pc.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, dpr = pc.width / r.width;
+  const k = Math.max(3, Math.round(7 * dpr)), cx = Math.round(x * dpr), cy = Math.round(y * dpr);
+  const d = pc.getContext('2d').getImageData(Math.max(0, cx - k), Math.max(0, cy - k), 2 * k, 2 * k).data;
+  let s = [0, 0, 0], n = 0;
+  for (let i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++; }
+  const rgb = s.map(v => v / Math.max(1, n));
+  const ring = $('ring'); ring.style.left = x + 'px'; ring.style.top = y + 'px'; ring.style.background = `rgb(${rgb.map(Math.round).join(',')})`; ring.hidden = false;
+  $('photo').querySelector('p').hidden = true;
+  setObj(rgb);
+  setScene('dye', true);
+  dive = -0.35;
+  pc.style.transformOrigin = `${x}px ${y}px`;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    pc.style.transition = reduce ? 'none' : 'transform 1.9s cubic-bezier(.55,0,.85,.35), filter 1.9s';
+    pc.style.transform = 'scale(30)'; pc.style.filter = 'blur(6px)';
+    ring.hidden = true;
+  }));
+  setTimeout(() => { const ov = $('photo'); ov.style.transition = 'opacity .7s'; ov.style.opacity = 0; }, reduce ? 300 : 1300);
+  setTimeout(() => { $('photo').hidden = true; }, reduce ? 900 : 2100);
+});
+$('bPhotoX').onclick = () => { picking = false; $('photo').hidden = true; };
+
+// ---------------------------------------------------------------- boshqaruv: sichqoncha, barmoq, klaviatura
+const ptrs = new Map();
+let pinch0 = 0, hintOff = false;
+function hideHint() { if (!hintOff) { hintOff = true; $('hint').style.opacity = 0; setTimeout(() => $('hint').hidden = true, 900); } }
+setTimeout(hideHint, 9000);
+function moveFwd(dz) {
+  const [, , b] = basis(), B = SC[cur].B - 1.2;
+  cam.pos = cam.pos.map((v, i) => Math.max(-B, Math.min(B, v - b[i] * dz)));
+}
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); idle = 0; hideHint(); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+cv.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  const p = ptrs.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1];
+  ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  idle = 0;
+  if (ptrs.size === 1) {
+    const k = 2.6 / Math.max(300, Math.min(cv.clientWidth, cv.clientHeight));
+    if (gyroOn) yawOff -= dx * k; else { cam.yaw -= dx * k; cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + dy * k)); }
+  } else if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    moveFwd((d - pinch0) * .03); pinch0 = d;
+  }
+});
+const up = e => ptrs.delete(e.pointerId);
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', e => { e.preventDefault(); idle = 0; moveFwd(-e.deltaY * .01); }, {passive: false});
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  const k = e.key;
+  if (k === 'ArrowLeft') cam.yaw -= .08; else if (k === 'ArrowRight') cam.yaw += .08;
+  else if (k === 'ArrowUp') cam.pitch = Math.min(1.45, cam.pitch + .06); else if (k === 'ArrowDown') cam.pitch = Math.max(-1.45, cam.pitch - .06);
+  else if (k === 'w' || k === 'W') moveFwd(.6); else if (k === 's' || k === 'S') moveFwd(-.6);
+  else if (k >= '1' && k <= '3') setScene(ORDER[+k - 1]);
+  else return;
+  if (e.target.type === 'range' && k.startsWith('Arrow')) return;
+  idle = 0; e.preventDefault();
+});
+
+// ---------------------------------------------------------------- giroskop va Cardboard (faqat ochiq HTTPS sahifada)
+const coarse = matchMedia('(pointer: coarse)').matches;
+addEventListener('deviceorientation', e => { if (e.alpha != null) gyro = {a: e.alpha, b: e.beta, g: e.gamma}; });
+if (coarse && 'DeviceOrientationEvent' in window) { $('bGyro').hidden = false; $('bVR').hidden = false; }
+async function enableGyro() {
+  try {
+    if (typeof DeviceOrientationEvent.requestPermission === 'function' && await DeviceOrientationEvent.requestPermission() !== 'granted') throw 0;
+  } catch (e) { toast(tr('gyroFail')); return false; }
+  gyroOn = true; yawOff = 0;
+  setTimeout(() => { if (!gyro) { gyroOn = false; stereo = false; syncTools(); toast(tr('gyroFail')); } }, 1500);
+  syncTools();
+  return true;
+}
+function syncTools() { $('bGyro').setAttribute('aria-pressed', gyroOn); $('bVR').setAttribute('aria-pressed', stereo); }
+$('bGyro').onclick = () => { if (gyroOn) { gyroOn = false; stereo = false; syncTools(); } else enableGyro(); };
+$('bVR').onclick = async () => {
+  if (stereo) { stereo = false; syncTools(); return; }
+  if (!gyroOn && !await enableGyro()) return;
+  stereo = true; syncTools();
+  $('panel').classList.add('min'); $('fold').textContent = tr('unfold');
+  try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch (e) {}
+};
+
+// ---------------------------------------------------------------- AR/VR ko'zoynak (WebXR)
+// Ko'zoynakda sahna avval kichik kub (~9 sm) bo'lib kontroller (yoki qo'l) uchida turadi.
+// Uni buyumga yaqinlashtirib trigger bosilsa, kub o'sib boshni o'rab oladi — buyum ichiga "sho'ng'ish".
+let xrMode = null, xrSession = null, xrRef = null, xr = null;
+const XS = .08, XS0 = .0045; // 1 birlik: ichkarida 8 sm, kichik kubda 4,5 mm
+(async () => {
+  if (!navigator.xr) return;
+  for (const m of ['immersive-ar', 'immersive-vr']) {
+    try { if (await navigator.xr.isSessionSupported(m)) { xrMode = m; break; } } catch (e) {}
+  }
+  if (xrMode) { $('bXR').hidden = false; $('bXR').textContent = tr(xrMode === 'immersive-ar' ? 'xrAR' : 'xrVR'); buildCap(); }
+})();
+$('bXR').onclick = async () => {
+  if (xrSession) { xrSession.end(); return; }
+  try {
+    xrSession = await navigator.xr.requestSession(xrMode, {optionalFeatures: ['local-floor']});
+    await gl.makeXRCompatible();
+    xrSession.updateRenderState({baseLayer: new XRWebGLLayer(xrSession, gl)});
+    xrRef = await xrSession.requestReferenceSpace('local');
+    xr = {phase: 'mini', t: 0, c: null, s: XS0, P: null, Hd: null, head: [0, 0, 0], last: 0};
+    xrSession.addEventListener('select', () => {
+      if (xr.phase === 'mini' && xr.c) { xr.phase = 'dive'; xr.t = 0; xr.P = xr.c.slice(); xr.Hd = xr.head.slice(); }
+      else if (xr.phase === 'inside') { xr.phase = 'mini'; xr.c = null; }
+    });
+    xrSession.addEventListener('squeeze', () => setScene(ORDER[(ORDER.indexOf(cur) + 1) % 3], true));
+    xrSession.addEventListener('end', () => { xrSession = null; xr = null; last = performance.now(); requestAnimationFrame(loop); });
+    xrSession.requestAnimationFrame(xrLoop);
+  } catch (e) { xrSession = null; toast(tr('xrFail') + (e && e.message || e)); }
+};
+function xrLoop(time, frame) {
+  const s = frame.session;
+  s.requestAnimationFrame(xrLoop);
+  const raw = Math.min(.05, xr.last ? (time - xr.last) / 1000 : .016);
+  xr.last = time;
+  advance(raw * P.speed);
+  const pose = frame.getViewerPose(xrRef);
+  if (!pose) return;
+  const hp = pose.transform.position;
+  xr.head = [hp.x, hp.y, hp.z];
+  if (xr.phase === 'mini') {
+    let tip = null;
+    for (const src of s.inputSources) {
+      if (!src.targetRaySpace) continue;
+      const p = frame.getPose(src.targetRaySpace, xrRef);
+      if (!p) continue;
+      const m = p.transform.matrix, q = p.transform.position;
+      tip = [q.x - m[8] * .09, q.y - m[9] * .09, q.z - m[10] * .09];
+      if (src.handedness === 'right') break;
+    }
+    if (tip) xr.c = tip;
+    else if (!xr.c) { const m = pose.transform.matrix; xr.c = [hp.x - m[8] * .45, hp.y - m[9] * .45 - .12, hp.z - m[10] * .45]; }
+    xr.s = XS0;
+  } else if (xr.phase === 'dive') {
+    xr.t = Math.min(1, xr.t + raw / 3);
+    const k = xr.t * xr.t * (3 - 2 * xr.t);
+    xr.s = XS0 * (XS / XS0) ** k;
+    xr.c = xr.P.map((v, i) => v + (xr.Hd[i] - v) * k);
+    if (xr.t >= 1) xr.phase = 'inside';
+  }
+  const c = xr.c, sc = xr.s;
+  const M = new Float32Array([sc, 0, 0, 0, 0, sc, 0, 0, 0, 0, sc, 0, c[0], c[1], c[2], 1]);
+  const layer = s.renderState.baseLayer, ar = xrMode === 'immersive-ar', S = SC[cur];
+  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+  gl.clearColor(S.bg[0], S.bg[1], S.bg[2], ar ? 0 : 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  fill();
+  for (const v of pose.views) {
+    const vp = layer.getViewport(v);
+    gl.viewport(vp.x, vp.y, vp.width, vp.height);
+    const p = v.transform.position;
+    drawView(v.projectionMatrix, mmul(v.transform.inverse.matrix, M), [(p.x - c[0]) / sc, (p.y - c[1]) / sc, (p.z - c[2]) / sc], ar ? 0 : S.fog * sc / XS, S.bg, sc);
+  }
+}
+
+// ---------------------------------------------------------------- QR-kod: talabalar sahifani telefonda ochishi uchun
+let inFrame = true;
+try { inFrame = window.self !== window.top; } catch (e) {}
+if (!inFrame && /^https?:$/.test(location.protocol)) $('bQR').hidden = false;
+function loadQR() {
+  return new Promise((ok, fail) => {
+    if (window.QRCode) return ok();
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+    s.onload = ok; s.onerror = fail;
+    document.head.appendChild(s);
+  });
+}
+$('bQR').onclick = async () => {
+  const url = location.href.split('#')[0];
+  try {
+    await loadQR();
+    $('qrc').textContent = '';
+    new QRCode($('qrc'), {text: url, width: 420, height: 420, correctLevel: QRCode.CorrectLevel.M});
+    $('qurl').textContent = url;
+    $('qr').hidden = false;
+  } catch (e) { toast(tr('qrFail')); }
+};
+$('bQRx').onclick = () => { $('qr').hidden = true; };
+$('qr').onclick = e => { if (e.target.id === 'qr') $('qr').hidden = true; };
+
+// ---------------------------------------------------------------- asosiy sikl
+function advance(dt) {
+  simT += dt;
+  SC[cur].step(dt);
+}
+function fill() {
+  spheres.n = 0; glows.n = 0;
+  SC[cur].draw();
+  spheres.upload(); glows.upload();
+}
+let last = performance.now();
+function loop(now) {
+  if (xrSession) return;
+  requestAnimationFrame(loop);
+  const raw = Math.min(.05, (now - last) / 1000);
+  last = now;
+  advance(raw * P.speed);
+  if (dive < 1) dive = Math.min(1, dive + raw / 2.6);
+  idle += raw;
+  if (!gyroOn && !reduce && idle > 8 && dive >= 1) cam.yaw += .035 * raw;
+  render();
+}
+function render() {
+  const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const S = SC[cur];
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, W, H);
+  gl.clearColor(S.bg[0], S.bg[1], S.bg[2], 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  fill();
+  const [r, u, b] = basis(), e = Math.max(0, Math.min(1, dive)), ease = 1 - (1 - e) ** 3;
+  const back = (1 - ease) * 40, eye = [cam.pos[0] + b[0] * back, cam.pos[1] + b[1] * back, cam.pos[2] + b[2] * back];
+  const fogD = S.fog * (.35 + .65 * ease);
+  if (stereo) {
+    const w2 = Math.floor(W / 2), Pm = persp(1.4, w2 / H, .05, 200);
+    for (const s of [-1, 1]) {
+      const ey = [eye[0] + r[0] * s * .14, eye[1] + r[1] * s * .14, eye[2] + r[2] * s * .14];
+      gl.viewport(s < 0 ? 0 : w2, 0, w2, H);
+      drawView(Pm, viewM(r, u, b, ey), ey, fogD, S.bg);
+    }
+  } else {
+    const as = W / H, fy = as < 1 ? 1.45 : 1.15;
+    drawView(persp(fy, as, .05, 200), viewM(r, u, b, eye), eye, fogD, S.bg);
+  }
+  if (cur === 'cu') {
+    const sx = r[0], sy = u[0], l = Math.hypot(sx, sy), k = l > .05 ? 34 * Math.min(1, l) / l : 0, ex = 55 + sx * k, ey = 55 - sy * k;
+    for (const [id, tid, sg] of [['cmpI', 'cmpIt', 1], ['cmpE', 'cmpEt', -1]]) {
+      const x2 = 55 + sg * (ex - 55), y2 = 55 + sg * (ey - 55);
+      $(id).setAttribute('x2', x2.toFixed(1)); $(id).setAttribute('y2', y2.toFixed(1));
+      $(tid).setAttribute('x', (55 + sg * (ex - 55) * 1.22 - 6).toFixed(1)); $(tid).setAttribute('y', (55 + sg * (ey - 55) * 1.22 + 5).toFixed(1));
+    }
+  }
+}
+
+// ---------------------------------------------------------------- ishga tushirish
+function start(d) {
+  if (d && d.lang) lang = d.lang;
+  if (d && d.P) Object.assign(P, d.P);
+  setObj(d && d.col || objRGB);
+  setScene(d && ORDER.includes(d.cur) ? d.cur : 'dye');
+  applyLang();
+  requestAnimationFrame(loop);
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({cur, lang, col: objRGB, P}));
+if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
+}
+}
+</script>
+</body>
+</html>

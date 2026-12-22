@@ -4,86 +4,143 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mikroolamga shoʻngʻish</title>
-<meta name="claude:search" content="Interaktiv 3D oʻquv sahifasi: buyumni suratga olib yoki rangni tanlab, uning ichiga shoʻngʻiladi va atrofda tebranayotgan molekulalar, yutilayotgan va qaytayotgan fotonlar koʻrinadi. Uch sahna: rangli buyum (yorugʻlik yutilishi), mis sim (elektr toki va elektronlar dreyfi), havo (gaz molekulalarining tartibsiz harakati). Qorongʻi fonda yorqin atomlar; telefon, proyektor va AR/VR koʻzoynakda ochiladi. Погружение в микромир: 3D-модель молекул, электронов и фотонов.">
+<meta name="claude:search" content="Interaktiv 3D oʻquv sahifasi: bosh sahifadan boʻlim tanlanadi va buyum ichiga shoʻngʻiladi. Rangli buyum: molekulalar yorugʻlikni yutadi va qaytaradi. Mis sim: elektronlar ionlarga energiya berib, simni qizdiradi (Joul–Lens qonuni). Havo: gaz molekulalarining tartibsiz harakati. Kamera har tomonga aylanadi; telefon, proyektor va AR/VR koʻzoynakda ochiladi. Погружение в микромир: 3D-модель молекул, электронов и фотонов.">
 <!-- Shrift sahifani to'smaydi: ochilmasa ham sahifa darhol chiqadi, oddiy shrift bilan. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
 <style>
-:root{color-scheme:dark;--bg:#0b1214;--panel:rgba(12,20,23,.88);--line:rgba(255,255,255,.14);--ink:#eef4f5;--mute:#a3b4b8;--acc:#ff6b4a;--acc2:#6fd3c6}
+:root{color-scheme:dark;--bg:#0b1214;--panel:rgba(12,20,23,.92);--line:rgba(255,255,255,.14);--ink:#eef4f5;--mute:#a3b4b8;--acc:#ff6b4a;--acc2:#6fd3c6}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,"Segoe UI",sans-serif;overflow:hidden}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #gl:active{cursor:grabbing}
-header{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px 18px;background:linear-gradient(rgba(11,18,20,.92) 60%,rgba(11,18,20,0))}
-h1{font-size:22px;line-height:1.05;margin:0 6px 0 0;font-weight:700;white-space:nowrap}
-nav{display:flex;gap:6px;overflow-x:auto;max-width:100%}
-button{font:inherit;font-size:15px;color:inherit;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:10px;padding:6px 12px;min-height:44px;cursor:pointer;line-height:1.2}
-button:hover{background:rgba(255,255,255,.15)}
+button{font:inherit;font-size:15px;color:inherit;background:rgba(255,255,255,.09);border:1px solid var(--line);border-radius:12px;padding:8px 14px;min-height:44px;cursor:pointer;line-height:1.25}
+button:hover{background:rgba(255,255,255,.17)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
-nav button{flex:none;text-align:left}
-nav button small{display:block;font-size:13px;opacity:.75}
-nav button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#220b05;font-weight:600}
-.tools{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px}
-.tools button[aria-pressed=true]{border-color:var(--acc2);color:var(--acc2)}
-#panel{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--panel);border-top:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-#panel .pb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px 26px;padding:10px 16px 12px;max-height:38vh;overflow:auto}
-#panel.min .pb{display:none}
-#fold{position:absolute;right:12px;top:-52px}
-@media(max-width:760px){#panel .pb{grid-template-columns:minmax(0,1fr);max-height:40vh}h1{font-size:19px}}
-.sl{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 5.5em;align-items:center;gap:10px;margin:2px 0}
-.sl span{color:var(--mute);font-size:15px}
+button[aria-pressed=true]{border-color:var(--acc2);color:var(--acc2)}
+.main{background:var(--acc);border-color:var(--acc);color:#220b05;font-weight:600}
+.main:hover{background:#ff8063}
+
+/* Yuqoridagi ixcham qator: 3,5 s tegilmasa o'zi yashirinadi */
+.chrome{transition:opacity .45s}
+body.idle .chrome,body.diving .chrome{opacity:0}
+body.idle .chrome,body.idle .chrome *,body.diving .chrome,body.diving .chrome *{pointer-events:none!important}
+body.idle #gl{cursor:none}
+#bar{position:fixed;top:0;left:0;right:0;z-index:7;display:flex;align-items:center;gap:8px;padding:12px;pointer-events:none}
+#bar button{pointer-events:auto;background:rgba(12,20,23,.55)}
+#bar button:hover{background:rgba(40,56,62,.85)}
+.ic{width:44px;padding:0;display:grid;place-items:center;flex:none}
+.ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#ttl{line-height:1.2;text-shadow:0 1px 6px #000}
+#ttl b{display:block;font-weight:600}
+#ttl small{color:var(--mute);font-size:13px}
+.sp{flex:1}
+body.home .sim{display:none!important}
+body:not(.home) #home{opacity:0;visibility:hidden}
+
+/* Bosh sahifa */
+#home{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:space-between;gap:28px;overflow:auto;padding:clamp(76px,11vh,120px) clamp(16px,5vw,72px) clamp(16px,5vh,56px);background:linear-gradient(rgba(8,13,15,.7),rgba(8,13,15,.05) 48%,rgba(8,13,15,.8));transition:opacity .5s,visibility .5s;pointer-events:none}
+#home button{pointer-events:auto}
+#home h1{font-size:clamp(32px,6vw,60px);line-height:1.04;margin:0 0 12px;font-weight:700;max-width:12em;text-wrap:balance}
+#home p{margin:0 0 18px;max-width:34em;font-size:18px;color:#d3dfe1}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{text-align:left;padding:18px 20px;border-radius:16px;background:rgba(14,24,27,.84);display:block}
+.card:hover{background:rgba(33,50,56,.94)}
+.card small{display:block;color:var(--acc2);font-size:14px}
+.card b{display:block;font-size:22px;line-height:1.2;margin:2px 0 6px}
+.card span{display:block;color:#c5d2d5;font-size:15px;line-height:1.4}
+@media(max-width:760px){#cards{grid-template-columns:minmax(0,1fr);gap:10px}.card{padding:12px 16px}.card b{font-size:19px;margin:0 0 2px}#home p{font-size:16px}}
+
+/* Yon panel: faqat so'ralganda ochiladi */
+#panel{position:fixed;top:0;right:0;bottom:0;z-index:8;width:min(400px,100vw);background:var(--panel);border-left:1px solid var(--line);padding:14px 18px 22px;overflow:auto;transform:translateX(100%);visibility:hidden;transition:transform .3s,visibility .3s}
+body.open #panel{transform:none;visibility:visible}
+.ph{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.ph b{flex:1;font-size:19px}
+@media(max-width:760px){#panel{top:auto;left:0;width:auto;max-height:60%;border-left:0;border-top:1px solid var(--line);border-radius:18px 18px 0 0;transform:translateY(100%)}}
+.sl{display:grid;grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 4.4em;align-items:center;gap:10px;margin:2px 0}
+.sl span{color:var(--mute);font-size:15px;line-height:1.25}
 .sl output{text-align:right;font-variant-numeric:tabular-nums}
-input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+input[type=range]{width:100%;height:40px;accent-color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{width:44px;height:44px;border-radius:50%;padding:0;border:2px solid rgba(255,255,255,.35)}
 .chip[aria-pressed=true]{border:3px solid #fff}
-.main{background:var(--acc);border-color:var(--acc);color:#220b05;font-weight:600}
 .spec{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}
 .spec .bar{height:64px;display:flex;align-items:flex-end;background:rgba(255,255,255,.05);border-radius:5px;overflow:hidden}
 .spec .bar i{display:block;width:100%}
 .spec small{display:block;text-align:center;font-size:13px;color:var(--mute)}
 .swatch{display:inline-block;width:26px;height:26px;border-radius:6px;vertical-align:middle;border:1px solid rgba(255,255,255,.4);margin-right:6px}
-#q{font-weight:600;font-size:18px;line-height:1.35;margin:0 0 8px}
-#a{margin:8px 0 0;color:#dbe7e9}
-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 14px;margin:10px 0 0;font-size:15px}
+#q{font-weight:600;font-size:18px;line-height:1.35;margin:0 0 10px}
+#a{margin:10px 0 0;color:#dbe7e9}
+#ctrl{border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+dl{display:grid;grid-template-columns:minmax(0,8.5em) minmax(0,1fr);gap:6px 12px;margin:14px 0 0;font-size:15px;line-height:1.4}
 dt{color:var(--mute)}dd{margin:0}
-#hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;background:rgba(0,0,0,.55);padding:10px 16px;border-radius:12px;pointer-events:none;transition:opacity .8s;text-align:center;max-width:90vw}
-#toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:20;background:#1d2a2e;border:1px solid var(--line);padding:10px 16px;border-radius:12px;max-width:min(560px,92vw);transition:opacity .4s}
-#cmp{position:fixed;right:14px;top:120px;z-index:4;width:110px;height:110px;background:rgba(0,0,0,.35);border-radius:50%}
+
+/* Pastki qator: savol va simning harorati */
+#foot{position:fixed;left:16px;right:16px;bottom:16px;z-index:4;display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;pointer-events:none}
+#hud{width:min(330px,100%);background:rgba(12,20,23,.62);border:1px solid var(--line);border-radius:14px;padding:12px 14px;transition:opacity .45s}
+body.diving #hud{opacity:0}
+#hud .sl{pointer-events:auto;grid-template-columns:minmax(0,5.4em) minmax(0,1fr) 3.4em}
+#wire{height:14px;border-radius:7px;margin-bottom:10px}
+.hv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-variant-numeric:tabular-nums}
+.hv b{font-size:28px;line-height:1.1;font-weight:600}
+.hv span{color:var(--mute);font-size:15px;text-align:right}
+#qchip{pointer-events:auto;text-align:left;max-width:min(520px,100%);background:rgba(12,20,23,.62);line-height:1.35}
+#hint{position:fixed;left:50%;bottom:22%;transform:translateX(-50%);z-index:4;width:max-content;max-width:90vw;background:rgba(0,0,0,.62);padding:10px 16px;border-radius:12px;pointer-events:none;transition:opacity .8s;text-align:center}
+#toast{position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:40;background:#1d2a2e;border:1px solid var(--line);padding:10px 16px;border-radius:12px;width:max-content;max-width:min(560px,92vw);transition:opacity .4s}
+#giz{position:fixed;right:10px;top:64px;z-index:4;width:104px;height:104px;touch-action:none;cursor:pointer}
+#giz text{font:600 13px Rubik,system-ui,sans-serif;text-anchor:middle;fill:#0b1214;pointer-events:none}
+#cmp{position:fixed;left:12px;top:70px;z-index:4;width:92px;height:92px;background:rgba(0,0,0,.35);border-radius:50%;pointer-events:none}
 #cmp text{font:600 14px Rubik,system-ui,sans-serif}
-#photo{position:fixed;inset:0;z-index:10;background:#000;overflow:hidden}
-#pcv{position:absolute;left:0;top:0;touch-action:none;cursor:crosshair}
+
+#photo{position:fixed;inset:0;z-index:10;overflow:hidden}
+#photo.pick{background:#000}
+#pcv{position:absolute;left:0;top:0;touch-action:none;cursor:crosshair;will-change:transform}
 #photo p{position:absolute;left:0;right:0;top:12px;margin:0 auto;width:fit-content;max-width:92vw;background:rgba(0,0,0,.65);padding:10px 16px;border-radius:12px;text-align:center;font-size:17px}
-#photo button{position:absolute;right:12px;bottom:12px}
-#ring{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 3px rgba(0,0,0,.5);pointer-events:none}
+#photo button{position:absolute;right:12px;bottom:12px;background:rgba(12,20,23,.8)}
+#photo:not(.pick)>p{display:none}
+#photo[class=""]>button,#photo:not(.ask) #mat,#photo:not(.ask) #ring{display:none}
+#photo[class=""]{pointer-events:none}
+#ring{position:absolute;width:52px;height:52px;margin:-26px 0 0 -26px;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.5);pointer-events:none}
+#mat{position:absolute;left:50%;bottom:72px;transform:translateX(-50%);width:min(440px,94vw);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+#mat b{font-size:19px;line-height:1.3}#mSee{color:var(--mute);margin:4px 0 12px}
+#photo #mBtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#photo #mat button{position:static;color:var(--ink)}#photo #mBtns .main{color:#220b05}#photo #mBtns button{padding:8px 6px}#photo #mBtns .main{background:var(--acc)}
 #qr{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.7);display:grid;place-items:center;padding:16px}
 .qbox{background:#fff;color:#111;border-radius:16px;padding:20px 24px;text-align:center;max-width:94vw}
-.qbox p{margin:0 0 12px;font-size:18px}
-#qrc{display:grid;place-items:center;margin:0 auto 12px}
-#qrc svg{width:min(70vmin,420px);height:auto;display:block}
-#qurl{font-size:16px!important;overflow-wrap:anywhere;color:#333}
+.qbox p{margin:0 0 10px;font-size:18px}
+#qrc svg{width:min(70vmin,420px);height:auto;display:block;margin:0 auto 8px}
+#qurl{font-size:15px!important;overflow-wrap:anywhere;color:#444}
 .qbox button{background:#111;color:#fff}
-#nogl{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-size:18px}
+#nogl{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:24px;text-align:center;font-size:18px}
 [hidden]{display:none!important}
-@media(prefers-reduced-motion:reduce){#hint,#toast{transition:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
-<body>
+<body class="home">
 <canvas id="gl" aria-label="3D mikroolam"></canvas>
-<header>
-  <h1 data-t="title">Mikroolamga shoʻngʻish</h1>
-  <nav id="tabs"></nav>
-  <div class="tools">
-    <button id="bLang">Рус</button>
-    <button id="bGyro" hidden data-t="gyro">Telefonni burib qarash</button>
-    <button id="bVR" hidden data-t="cardboard">Cardboard</button>
-    <button id="bXR" hidden>AR</button>
-    <button id="bQR" data-t="qr">QR-kod</button>
-    <button id="bFull" data-t="full">Toʻliq ekran</button>
+
+<main id="home">
+  <div>
+    <h1 data-t="title">Mikroolamga shoʻngʻish</h1>
+    <p data-t="lead">Buyumning ichiga kiring: molekulalar, elektronlar va fotonlar atrofingizda harakatlanadi.</p>
+    <button id="hPhoto" class="main" data-t="photo">Buyumni suratga olish</button>
   </div>
-</header>
-<svg id="cmp" viewBox="0 0 110 110" hidden aria-hidden="true">
+  <div id="cards"></div>
+</main>
+
+<div id="bar" class="chrome">
+  <button id="bHome" class="ic sim" data-tt="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/></svg></button>
+  <div id="ttl" class="sim"><b></b><small></small></div>
+  <div class="sp"></div>
+  <button id="bXR" class="sim" hidden>AR</button>
+  <button id="bLang">Рус</button>
+  <button id="bQR" class="ic" data-tt="qr"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v2M14 20h2M18 18h2v2"/></svg></button>
+  <button id="bFull" class="ic" data-tt="full"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+  <button id="bPanel" class="ic sim" data-tt="panel"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+</div>
+
+<svg id="giz" class="chrome sim" viewBox="0 0 104 104" role="group" data-tt="views"></svg>
+<svg id="cmp" class="chrome sim" viewBox="0 0 110 110" hidden aria-hidden="true">
   <defs>
     <marker id="mA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff6b4a"/></marker>
     <marker id="mB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#7cc8ff"/></marker>
@@ -93,30 +150,43 @@ dt{color:var(--mute)}dd{margin:0}
   <text id="cmpIt" x="92" y="48" fill="#ff6b4a">I</text>
   <text id="cmpEt" x="8" y="48" fill="#7cc8ff">e⁻</text>
 </svg>
-<div id="hint" data-t="hint">Barmoq yoki sichqoncha bilan suring — atrofga qarang</div>
-<div id="toast" hidden></div>
-<section id="panel">
-  <button id="fold" data-t="fold">Panelni yashirish</button>
-  <div class="pb">
-    <div id="ctrl"></div>
-    <div id="cap">
-      <p id="q"></p>
-      <button id="bAns" data-t="ansShow">Javobni koʻrsatish</button>
-      <p id="a" hidden></p>
-      <dl id="nums"></dl>
-    </div>
+
+<div id="foot" class="sim">
+  <div id="hud" hidden>
+    <div id="wire"></div>
+    <div class="hv"><b id="hT">20 °C</b><span id="hP"></span></div>
+    <label class="sl"><span data-t="cur">Tok kuchi I</span><input type="range" id="s_I" min="0" max="60" step="1"><output id="o_I"></output></label>
   </div>
+  <button id="qchip" class="chrome"></button>
+</div>
+<div id="hint" hidden></div>
+<div id="toast" hidden></div>
+
+<section id="panel" class="sim" aria-label="Panel">
+  <div class="ph"><b id="pT"></b><button id="bClose" class="ic" data-tt="close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <p id="q"></p>
+  <button id="bAns">Javobni koʻrsatish</button>
+  <p id="a" hidden></p>
+  <div id="ctrl"></div>
+  <div class="row">
+    <button id="bReset" data-t="reset">Koʻrinishni tiklash</button>
+    <button id="bGyro" hidden data-t="gyro">Telefonni burib qarash</button>
+    <button id="bVR" hidden data-t="cardboard">Cardboard</button>
+  </div>
+  <dl id="nums"></dl>
 </section>
-<div id="photo" hidden>
+
+<div id="photo" class="pick" hidden>
   <canvas id="pcv"></canvas>
-  <div id="ring" hidden></div>
-  <p data-t="tapHint">Rasmdagi buyum ustiga bosing — oʻsha nuqtaga shoʻngʻiymiz</p>
+  <p data-t="tapHint">Rasmdagi buyum ustiga bosing</p>
+  <div id="ring"></div>
+  <div id="mat"><div><span class="swatch" id="mCol"></span><b id="mAsk"></b></div><div id="mSee"></div><div id="mBtns"></div></div>
   <button id="bPhotoX" data-t="cancel">Bekor qilish</button>
 </div>
 <div id="qr" hidden>
   <div class="qbox">
-    <p data-t="qrCap">Telefon kamerasi bilan skanerlang:</p>
-    <div id="qrc"><svg id="qrsvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 41 41" shape-rendering="crispEdges" role="img" aria-label="QR"><rect width="41" height="41" fill="#fff"/><path fill="#000" d="M4 4h7v1h-7zM13 4h1v1h-1zM15 4h1v1h-1zM17 4h1v1h-1zM20 4h2v1h-2zM23 4h2v1h-2zM26 4h2v1h-2zM30 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM14 5h2v1h-2zM17 5h5v1h-5zM24 5h3v1h-3zM30 5h1v1h-1zM36 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h1v1h-1zM17 6h1v1h-1zM20 6h6v1h-6zM30 6h1v1h-1zM32 6h3v1h-3zM36 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM12 7h4v1h-4zM18 7h3v1h-3zM23 7h2v1h-2zM26 7h1v1h-1zM28 7h1v1h-1zM30 7h1v1h-1zM32 7h3v1h-3zM36 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM12 8h6v1h-6zM19 8h1v1h-1zM22 8h1v1h-1zM25 8h1v1h-1zM27 8h1v1h-1zM30 8h1v1h-1zM32 8h3v1h-3zM36 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h5v1h-5zM19 9h3v1h-3zM24 9h1v1h-1zM30 9h1v1h-1zM36 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h7v1h-7zM12 11h1v1h-1zM15 11h2v1h-2zM18 11h2v1h-2zM22 11h1v1h-1zM25 11h3v1h-3zM4 12h1v1h-1zM6 12h5v1h-5zM13 12h1v1h-1zM16 12h4v1h-4zM21 12h2v1h-2zM26 12h3v1h-3zM30 12h5v1h-5zM4 13h2v1h-2zM7 13h1v1h-1zM11 13h6v1h-6zM18 13h1v1h-1zM20 13h1v1h-1zM23 13h3v1h-3zM27 13h1v1h-1zM30 13h2v1h-2zM33 13h2v1h-2zM36 13h1v1h-1zM5 14h1v1h-1zM7 14h1v1h-1zM10 14h3v1h-3zM14 14h3v1h-3zM19 14h1v1h-1zM22 14h1v1h-1zM25 14h1v1h-1zM28 14h3v1h-3zM32 14h1v1h-1zM34 14h2v1h-2zM5 15h1v1h-1zM8 15h2v1h-2zM13 15h1v1h-1zM16 15h1v1h-1zM18 15h1v1h-1zM20 15h1v1h-1zM24 15h3v1h-3zM29 15h1v1h-1zM32 15h4v1h-4zM6 16h2v1h-2zM10 16h2v1h-2zM13 16h2v1h-2zM16 16h1v1h-1zM22 16h1v1h-1zM26 16h1v1h-1zM28 16h2v1h-2zM31 16h3v1h-3zM35 16h1v1h-1zM7 17h1v1h-1zM11 17h1v1h-1zM14 17h3v1h-3zM18 17h4v1h-4zM24 17h2v1h-2zM27 17h1v1h-1zM30 17h1v1h-1zM34 17h3v1h-3zM5 18h2v1h-2zM8 18h1v1h-1zM10 18h1v1h-1zM13 18h1v1h-1zM15 18h1v1h-1zM18 18h1v1h-1zM22 18h2v1h-2zM25 18h2v1h-2zM29 18h2v1h-2zM32 18h1v1h-1zM35 18h1v1h-1zM4 19h1v1h-1zM7 19h3v1h-3zM13 19h1v1h-1zM18 19h1v1h-1zM20 19h1v1h-1zM23 19h5v1h-5zM29 19h2v1h-2zM32 19h1v1h-1zM34 19h1v1h-1zM6 20h2v1h-2zM9 20h7v1h-7zM17 20h2v1h-2zM21 20h4v1h-4zM26 20h2v1h-2zM29 20h1v1h-1zM31 20h2v1h-2zM36 20h1v1h-1zM4 21h1v1h-1zM7 21h1v1h-1zM12 21h1v1h-1zM14 21h2v1h-2zM21 21h4v1h-4zM27 21h1v1h-1zM30 21h2v1h-2zM33 21h4v1h-4zM4 22h1v1h-1zM7 22h2v1h-2zM10 22h3v1h-3zM14 22h2v1h-2zM18 22h2v1h-2zM21 22h1v1h-1zM24 22h3v1h-3zM30 22h3v1h-3zM34 22h2v1h-2zM4 23h2v1h-2zM8 23h1v1h-1zM11 23h2v1h-2zM15 23h3v1h-3zM19 23h4v1h-4zM25 23h2v1h-2zM28 23h2v1h-2zM31 23h4v1h-4zM5 24h3v1h-3zM10 24h1v1h-1zM12 24h1v1h-1zM15 24h2v1h-2zM18 24h3v1h-3zM24 24h1v1h-1zM28 24h2v1h-2zM31 24h3v1h-3zM36 24h1v1h-1zM4 25h1v1h-1zM9 25h1v1h-1zM13 25h7v1h-7zM21 25h2v1h-2zM27 25h1v1h-1zM30 25h2v1h-2zM33 25h1v1h-1zM36 25h1v1h-1zM4 26h1v1h-1zM6 26h1v1h-1zM8 26h4v1h-4zM13 26h1v1h-1zM16 26h2v1h-2zM19 26h2v1h-2zM24 26h3v1h-3zM28 26h1v1h-1zM32 26h1v1h-1zM35 26h1v1h-1zM4 27h1v1h-1zM8 27h1v1h-1zM11 27h5v1h-5zM19 27h1v1h-1zM25 27h5v1h-5zM32 27h3v1h-3zM4 28h1v1h-1zM6 28h2v1h-2zM9 28h3v1h-3zM16 28h1v1h-1zM18 28h4v1h-4zM26 28h1v1h-1zM28 28h5v1h-5zM12 29h2v1h-2zM16 29h3v1h-3zM20 29h1v1h-1zM22 29h3v1h-3zM26 29h1v1h-1zM28 29h1v1h-1zM32 29h1v1h-1zM34 29h1v1h-1zM36 29h1v1h-1zM4 30h7v1h-7zM18 30h2v1h-2zM22 30h1v1h-1zM26 30h3v1h-3zM30 30h1v1h-1zM32 30h1v1h-1zM34 30h2v1h-2zM4 31h1v1h-1zM10 31h1v1h-1zM12 31h2v1h-2zM15 31h3v1h-3zM23 31h1v1h-1zM25 31h4v1h-4zM32 31h3v1h-3zM4 32h1v1h-1zM6 32h3v1h-3zM10 32h1v1h-1zM12 32h1v1h-1zM14 32h1v1h-1zM18 32h2v1h-2zM22 32h1v1h-1zM25 32h1v1h-1zM28 32h6v1h-6zM35 32h1v1h-1zM4 33h1v1h-1zM6 33h3v1h-3zM10 33h1v1h-1zM12 33h2v1h-2zM15 33h6v1h-6zM24 33h2v1h-2zM29 33h1v1h-1zM32 33h1v1h-1zM35 33h2v1h-2zM4 34h1v1h-1zM6 34h3v1h-3zM10 34h1v1h-1zM12 34h1v1h-1zM15 34h1v1h-1zM18 34h1v1h-1zM22 34h2v1h-2zM25 34h2v1h-2zM29 34h3v1h-3zM33 34h2v1h-2zM4 35h1v1h-1zM10 35h1v1h-1zM15 35h4v1h-4zM20 35h1v1h-1zM23 35h5v1h-5zM30 35h1v1h-1zM32 35h3v1h-3zM4 36h7v1h-7zM12 36h4v1h-4zM17 36h2v1h-2zM20 36h2v1h-2zM23 36h2v1h-2zM26 36h6v1h-6zM35 36h1v1h-1z"/></svg></div>
+    <p id="qrCap"></p>
+    <div id="qrc"></div>
     <p id="qurl"></p>
     <button id="bQRx" data-t="close">Yopish</button>
   </div>
@@ -133,8 +203,18 @@ const gl = cv.getContext('webgl2', {antialias: true, alpha: false, xrCompatible:
 // ---------------------------------------------------------------- matnlar
 const L = {
   uz: {
+    lead: 'Buyumning ichiga kiring: molekulalar, elektronlar va fotonlar atrofingizda harakatlanadi.',
+    cards: ['Qizil ruchka nega qizil? Molekulalar yorugʻlikni qanday yutadi va qaytaradi.', 'Tok oʻtayotgan sim nega qiziydi? Joul–Lens qonuni ichkaridan.', 'Havo molekulalari qanchalik tez uchadi va necha marta toʻqnashadi.'],
+    home: 'Bosh sahifa', panel: 'Savol va sozlamalar', views: 'Koʻrinish tomoni', reset: 'Koʻrinishni tiklash',
+    hintT: 'Bir barmoq — aylantirish. Ikki barmoq — surish va yaqinlashtirish.',
+    qrSim: n => `«${n}» simulyatsiyasini ochadi:`,
+    nLaw: 'Joul–Lens qonuni', vLaw: 'Q = I²Rt', nR: 'Simning qarshiligi R',
+    mats: {pl: 'Plastik', kau: 'Kauchuk', me: 'Metall'}, matAsk: n => `Rangi — ${n}. Materiali nima?`, matWait: 'Buyum tanilmoqda…',
+    matBtn: 'Tanib berish (60 MB, bir marta yuklanadi)', matLoad: p => `Model yuklanmoqda: ${p} %`,
+    matSee: (o, m, p) => `Taxmin: ${o}${m ? ', ' + m.toLowerCase() : ''} (${p} %).${m ? '' : ' Bu material hali qoʻshilmagan.'}`, matNone: 'Aniq tanib boʻlmadi, oʻzingiz tanlang.', matMe: 'Metallning ichki tuzilishi, misol: mis.', nMat: 'Material',
+    matInfo: {pl: 'Plastik: uglerod va vodoroddan iborat uzun zanjirlar (polimer). Zanjirlar rangsiz, rangni ular orasidagi boʻyoq molekulalari beradi.', kau: 'Kauchuk: oʻralgan uzun zanjirlar, ularni oltingugurt (sariq) bogʻlab turadi. Shuning uchun u choʻziladi va yana joyiga qaytadi. Rangni boʻyoq molekulalari beradi.'},
     title: 'Mikroolamga shoʻngʻish', gyro: 'Telefonni burib qarash', cardboard: 'Cardboard (2 ekran)', full: 'Toʻliq ekran',
-    hint: 'Barmoq yoki sichqoncha bilan suring — atrofga qarang. Gʻildirak yoki ikki barmoq — oldinga/orqaga.',
+    hint: 'Suring — aylantirish. Oʻng tugma — surish. Gʻildirak — yaqinlashtirish. W A S D — ichida yurish.',
     fold: 'Panelni yashirish', unfold: 'Panel', ansShow: 'Javobni koʻrsatish', ansHide: 'Javobni yashirish',
     tapHint: 'Rasmdagi buyum ustiga bosing — oʻsha nuqtaga shoʻngʻiymiz', cancel: 'Bekor qilish',
     tabs: [['Rangli buyum', 'Optika'], ['Mis sim', 'Elektr'], ['Havo', 'Molekulyar fizika']],
@@ -146,12 +226,13 @@ const L = {
     xrFail: 'Koʻzoynak rejimi ishga tushmadi: ', nXR: 'Koʻzoynakda',
     xrMini: 'Kontroller uchidagi kubni buyumga tegizing va trigger bosing — ichiga shoʻngʻiysiz.',
     xrFootMini: 'Grip — keyingi sahna  ·  A/X — panelni yashirish',
+    xrStick: 'Stik oldinga yoki orqaga: tok kuchini oʻzgartirish',
     xrFootIn: 'Trigger — chiqish  ·  Grip — keyingi sahna  ·  A/X — panel',
     xrOn: 'kontroller (yoki qoʻl) uchida kichik kub — buyumning mikroolami. Uni buyumga tegizib, trigger bosing (yoki barmoqlarni chimchilang) — ichiga shoʻngʻiysiz. Yana trigger — chiqish, yon tugma (grip) — keyingi sahna.',
-    qr: 'QR-kod', qrCap: 'Telefon kamerasi bilan skanerlang:', close: 'Yopish',
+    qr: 'QR-kod', qrCap: 'Bosh sahifani telefonda ochadi:', close: 'Yopish',
     camFail: 'Rasmni ochib boʻlmadi.',
     bins: ['binafsha', 'koʻk', 'havorang', 'yashil', 'sariq', 'toʻq sariq', 'qizil'],
-    names: {red: 'qizil', orange: 'toʻq sariq', yellow: 'sariq', green: 'yashil', cyan: 'havorang', blue: 'koʻk', violet: 'binafsha', pink: 'pushti', white: 'oq', gray: 'kulrang', black: 'qora'},
+    names: {red: 'qizil', orange: 'toʻq sariq', brown: 'jigarrang', yellow: 'sariq', green: 'yashil', cyan: 'havorang', blue: 'koʻk', violet: 'binafsha', pink: 'pushti', white: 'oq', gray: 'kulrang', black: 'qora'},
     and: 'va',
     dyeQ: n => `Savol: bu buyum nima uchun ${n} koʻrinadi? Uning molekulalarining oʻzi ${n}mi?`,
     dyeA0: 'Yoʻq — molekulalarning oʻzi rangsiz. Oq yorugʻlikda hamma rang bor.',
@@ -162,11 +243,11 @@ const L = {
     nE: 'Foton energiyasi', vE: 'E = hc/λ: qizil 650 nm → 1,91 eV; koʻk 460 nm → 2,70 eV',
     nCnt: 'Hisob', vCnt: (a, r) => `yutildi ${a}, qaytdi ${r}`,
     nExp: 'Tajriba', vExp: 'Buyumni u yutadigan rangdagi yorugʻlik bilan yoriting — u qora koʻrinadi! Masalan, qizil buyumga yashil lazer yoki yashil plyonkali fonar.',
-    cuQ: 'Savol: tugmani bossangiz, chiroq darhol yonadi. Demak, elektronlar simda juda tez bir tomonga yuguradimi?',
-    cuA: (I, vd) => `Elektronlar tartibsiz juda tez yuguradi (~1,6·10⁶ m/s), lekin bir tomonga siljishi (dreyf) juda sekin: I = ${I} A, S = 1 mm² da v = I/(neS) ≈ ${vd} mm/s — shilliqqurtdan ham sekin! Chiroq darhol yonadi, chunki elektr maydoni simda ~2·10⁸ m/s tezlikda tarqaladi va hamma elektronlar birdaniga siljiy boshlaydi. Elektronlar ionlarga urilib, ularni kuchliroq tebratadi — sim qiziydi (Joul–Lens qonuni).`,
+    cuQ: 'Savol: tok oʻtayotgan sim nega qiziydi?',
+    cuA: (I, q, T) => `Elektr maydoni erkin elektronlarni tezlatadi. Elektron ionga urilib, olgan kinetik energiyasini unga beradi, ion kuchliroq tebranadi. Ionlar tebranishining kuchayishi — simning qizishi. Joul–Lens qonuni: Q = I²Rt. Hozir I = ${I} A: 1 m sim har sekundda ${q} J issiqlik oladi, harorati ${T} °C.`,
     nN: 'Erkin elektronlar', vN: 'n = 8,5·10²⁸ m⁻³ (har bir mis atomidan bittadan)',
     nVd: 'Dreyf tezligi', nVf: 'Tartibsiz harakat tezligi', vVf: '≈ 1,6·10⁶ m/s',
-    nRho: 'Solishtirma qarshilik', nNote: 'Eslatma', vCuNote: 'Rasmda dreyf milliardlab marta kattalashtirilgan; qizil strelka — tok yoʻnalishi, koʻk — elektronlar.',
+    nRho: 'Solishtirma qarshilik', nNote: 'Eslatma', vCuNote: 'Mis sim: S = 1 mm², l = 1 m. Metallda tokni ionlar emas, erkin elektronlar tashiydi. Dreyf yuz millionlab marta kattalashtirilgan, qizish 10 marta tezlashtirilgan, havoda sovish taxminiy hisoblangan. Qizil strelka — tok, koʻk — elektronlar.',
     gasQ: 'Savol: xonadagi havo molekulalari qanchalik tez uchadi: piyodadek, avtomobildek yoki tovushdan ham tezmi?',
     gasA: (T, v, l, z) => `Tovushdan ham tez! T = ${T} K da azot molekulasining oʻrtacha kvadratik tezligi v = √(3RT/M) ≈ ${v} m/s (tovush 343 m/s). Lekin molekula har ${l} nm yoʻl bosib boshqasiga urilib, yoʻnalishini oʻzgartiradi — sekundiga ${z} marta! Shuning uchun xona burchagidagi atir hidi sekin tarqaladi.`,
     nV: 'v (N₂)', nVO: 'v (O₂)', nL: 'Erkin yugurish yoʻli', nZ: 'Toʻqnashuvlar soni',
@@ -174,8 +255,18 @@ const L = {
     perS: '1/s',
   },
   ru: {
+    lead: 'Войдите внутрь предмета: вокруг вас движутся молекулы, электроны и фотоны.',
+    cards: ['Почему красная ручка красная? Как молекулы поглощают и отражают свет.', 'Почему провод с током нагревается? Закон Джоуля–Ленца изнутри.', 'Как быстро летают молекулы воздуха и сколько раз сталкиваются.'],
+    home: 'Главная страница', panel: 'Вопрос и настройки', views: 'Сторона обзора', reset: 'Сбросить вид',
+    hintT: 'Один палец — вращение. Два пальца — сдвиг и приближение.',
+    qrSim: n => `Открывает симуляцию «${n}»:`,
+    nLaw: 'Закон Джоуля–Ленца', vLaw: 'Q = I²Rt', nR: 'Сопротивление провода R',
+    mats: {pl: 'Пластик', kau: 'Каучук', me: 'Металл'}, matAsk: n => `Цвет — ${n}. Какой это материал?`, matWait: 'Распознаём предмет…',
+    matBtn: 'Распознать (60 МБ, загрузится один раз)', matLoad: p => `Модель загружается: ${p} %`,
+    matSee: (o, m, p) => `Похоже на: ${o}${m ? ', ' + m.toLowerCase() : ''} (${p} %).${m ? '' : ' Этот материал пока не добавлен.'}`, matNone: 'Точно распознать не удалось, выберите сами.', matMe: 'Внутреннее строение металла, пример: медь.', nMat: 'Материал',
+    matInfo: {pl: 'Пластик: длинные цепочки из углерода и водорода (полимер). Цепочки бесцветны, цвет дают молекулы красителя между ними.', kau: 'Каучук: свёрнутые длинные цепочки, их связывает сера (жёлтая). Поэтому он растягивается и возвращается обратно. Цвет дают молекулы красителя.'},
     title: 'Погружение в микромир', gyro: 'Смотреть, поворачивая телефон', cardboard: 'Cardboard (2 экрана)', full: 'Во весь экран',
-    hint: 'Ведите пальцем или мышью — оглядывайтесь. Колёсико или два пальца — вперёд/назад.',
+    hint: 'Ведите мышью — вращение. Правая кнопка — сдвиг. Колёсико — приближение. W A S D — ходить внутри.',
     fold: 'Скрыть панель', unfold: 'Панель', ansShow: 'Показать ответ', ansHide: 'Скрыть ответ',
     tapHint: 'Нажмите на предмет на снимке — погрузимся в эту точку', cancel: 'Отмена',
     tabs: [['Цветной предмет', 'Оптика'], ['Медный провод', 'Электричество'], ['Воздух', 'Молекулярная физика']],
@@ -187,12 +278,13 @@ const L = {
     xrFail: 'Режим очков не запустился: ', nXR: 'В очках',
     xrMini: 'Поднесите кубик на кончике контроллера к предмету и нажмите курок — погрузитесь внутрь.',
     xrFootMini: 'Grip — следующая сцена  ·  A/X — скрыть панель',
+    xrStick: 'Стик вперёд или назад: изменить силу тока',
     xrFootIn: 'Курок — выход  ·  Grip — следующая сцена  ·  A/X — панель',
     xrOn: 'на кончике контроллера (или руки) маленький куб — микромир предмета. Поднесите его к предмету и нажмите курок (или сведите пальцы) — погрузитесь внутрь. Ещё раз курок — выход, боковая кнопка (grip) — следующая сцена.',
-    qr: 'QR-код', qrCap: 'Отсканируйте камерой телефона:', close: 'Закрыть',
+    qr: 'QR-код', qrCap: 'Открывает главную страницу на телефоне:', close: 'Закрыть',
     camFail: 'Не удалось открыть снимок.',
     bins: ['фиолетовые', 'синие', 'голубые', 'зелёные', 'жёлтые', 'оранжевые', 'красные'],
-    names: {red: 'красный', orange: 'оранжевый', yellow: 'жёлтый', green: 'зелёный', cyan: 'голубой', blue: 'синий', violet: 'фиолетовый', pink: 'розовый', white: 'белый', gray: 'серый', black: 'чёрный'},
+    names: {red: 'красный', orange: 'оранжевый', brown: 'коричневый', yellow: 'жёлтый', green: 'зелёный', cyan: 'голубой', blue: 'синий', violet: 'фиолетовый', pink: 'розовый', white: 'белый', gray: 'серый', black: 'чёрный'},
     and: 'и',
     dyeQ: n => `Вопрос: почему этот предмет — ${n}? Разве его молекулы сами такого цвета?`,
     dyeA0: 'Нет — сами молекулы бесцветны. В белом свете есть все цвета.',
@@ -203,11 +295,11 @@ const L = {
     nE: 'Энергия фотона', vE: 'E = hc/λ: красный 650 нм → 1,91 эВ; синий 460 нм → 2,70 эВ',
     nCnt: 'Счёт', vCnt: (a, r) => `поглощено ${a}, отражено ${r}`,
     nExp: 'Опыт', vExp: 'Осветите предмет светом того цвета, который он поглощает, — он покажется чёрным! Например, красный предмет — зелёным лазером или фонариком с зелёной плёнкой.',
-    cuQ: 'Вопрос: нажимаете выключатель — лампа загорается сразу. Значит, электроны очень быстро бегут по проводу в одну сторону?',
-    cuA: (I, vd) => `Электроны хаотически движутся очень быстро (~1,6·10⁶ м/с), но их смещение в одну сторону (дрейф) очень медленное: при I = ${I} А и S = 1 мм² v = I/(neS) ≈ ${vd} мм/с — медленнее улитки! Лампа загорается сразу, потому что электрическое поле распространяется по проводу со скоростью ~2·10⁸ м/с и все электроны начинают смещаться одновременно. Электроны ударяются об ионы и раскачивают их сильнее — провод нагревается (закон Джоуля–Ленца).`,
+    cuQ: 'Вопрос: почему провод с током нагревается?',
+    cuA: (I, q, T) => `Электрическое поле разгоняет свободные электроны. Электрон ударяется об ион и отдаёт ему полученную кинетическую энергию, ион колеблется сильнее. Усиление колебаний ионов — это и есть нагрев провода. Закон Джоуля–Ленца: Q = I²Rt. Сейчас I = ${I} А: 1 м провода получает ${q} Дж тепла в секунду, его температура ${T} °C.`,
     nN: 'Свободные электроны', vN: 'n = 8,5·10²⁸ м⁻³ (по одному от каждого атома меди)',
     nVd: 'Скорость дрейфа', nVf: 'Скорость хаотического движения', vVf: '≈ 1,6·10⁶ м/с',
-    nRho: 'Удельное сопротивление', nNote: 'Примечание', vCuNote: 'На рисунке дрейф увеличен в миллиарды раз; красная стрелка — направление тока, синяя — электроны.',
+    nRho: 'Удельное сопротивление', nNote: 'Примечание', vCuNote: 'Медный провод: S = 1 мм², l = 1 м. В металле ток переносят не ионы, а свободные электроны. Дрейф увеличен в сотни миллионов раз, нагрев ускорен в 10 раз, охлаждение в воздухе посчитано приближённо. Красная стрелка — ток, синяя — электроны.',
     gasQ: 'Вопрос: как быстро летают молекулы воздуха в комнате: как пешеход, как автомобиль или быстрее звука?',
     gasA: (T, v, l, z) => `Быстрее звука! При T = ${T} К среднеквадратичная скорость молекулы азота v = √(3RT/M) ≈ ${v} м/с (звук 343 м/с). Но молекула, пролетев всего ${l} нм, сталкивается с другой и меняет направление — ${z} раз в секунду! Поэтому запах духов из угла комнаты распространяется медленно.`,
     nV: 'v (N₂)', nVO: 'v (O₂)', nL: 'Длина свободного пробега', nZ: 'Число столкновений',
@@ -375,7 +467,7 @@ function drawView(P, V, eye, fogD, fog, s = 1) {
 }
 
 // ---------------------------------------------------------------- holat
-const P = {light: 1, speed: 1, Tcu: 293, I: 4, Tgas: 293, follow: true};
+const P = {light: 1, speed: 1, I: 20, Tgas: 293, follow: true, mat: 'pl'};
 let objRGB = [205, 35, 40];
 let simT = 0;
 
@@ -396,7 +488,7 @@ function colorName(rgb) {
   let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   h = (h * 60 + 360) % 360;
   if (h < 15 || h >= 340) return 'red';
-  if (h < 42) return 'orange';
+  if (h < 42) return mx < .62 ? 'brown' : 'orange';
   if (h < 70) return 'yellow';
   if (h < 165) return 'green';
   if (h < 200) return 'cyan';
@@ -431,7 +523,7 @@ const DYE_T = (() => {
 })();
 const SC = {};
 SC.dye = {
-  B: 10, bg: [.035, .045, .06], fog: .045, yaw: 0, pitch: -.15,
+  B: 10, bg: [.035, .045, .06], fog: .045, view: {yaw: 0, pitch: -.15, d: 11, tgt: [0, 0, 0]},
   init() {
     this.mols = []; this.ph = []; this.acc = 0; this.cnt = {a: 0, r: 0};
     let tries = 0;
@@ -443,6 +535,7 @@ SC.dye = {
       this.mols.push({c, i: this.mols.length, ex: 0, exc: [1, 1, 1], heat: 0,
         at: DYE_T.map(([e, x, y, z]) => ({e, o: qrot(q, [x, y, z]), ph: [rnd(0, 6.3), rnd(0, 6.3), rnd(0, 6.3)], w: rnd(7, 12)}))});
     }
+    this.chains = makeChains(this.mols);
   },
   step(dt) {
     const B = this.B;
@@ -478,6 +571,7 @@ SC.dye = {
   },
   draw() {
     const t = simT;
+    drawChains(this);
     for (const m of this.mols) {
       const amp = .022 + .1 * m.heat, ex = m.ex * .65;
       for (const a of m.at) {
@@ -500,6 +594,7 @@ SC.dye = {
     return `<div class="row"><button class="main" id="bPhoto">${esc(tr('photo'))}</button><button id="bDive">${esc(tr('dive'))}</button></div>
       <div class="row"><span>${esc(tr('orPick'))}</span><div class="chips">${chips.map(c => `<button class="chip" data-c="${c.join(',')}" style="background:rgb(${c.join(',')})" aria-label="${esc(L[lang].names[colorName(c)])}" aria-pressed="${c.join() === objRGB.join()}"></button>`).join('')}</div></div>
       <div class="row"><span class="swatch" style="background:rgb(${objRGB.join(',')})"></span>${esc(tr('chosen'))}: <b>&nbsp;${esc(nm)}</b></div>
+      <div class="row">${['pl', 'kau'].map(m => `<button data-m="${m}" aria-pressed="${m === P.mat}">${esc(L[lang].mats[m])}</button>`).join('')}</div>
       <div>${esc(tr('specCap'))}</div>
       <div class="spec">${BINS.map((b, i) => `<div><div class="bar"><i style="height:${Math.round(Rb[i] * 100)}%;background:rgb(${b.c.map(v => Math.round(v * 255)).join(',')})"></i></div><small>${Math.round(Rb[i] * 100)}%</small></div>`).join('')}</div>`;
   },
@@ -511,13 +606,16 @@ SC.dye = {
     if (!ref.length) a += tr('dyeBlack');
     else if (!abs.length) a += tr('dyeWhite');
     else { const r = list(ref); a += L[lang].dyeAbs(list(abs)) + ' ' + L[lang].dyeRef(r[0].toUpperCase() + r.slice(1), nm); }
-    return {q: L[lang].dyeQ(nm), a, nums: [[tr('nE'), tr('vE')], [tr('nCnt'), L[lang].vCnt(this.cnt.a, this.cnt.r)], [tr('nExp'), tr('vExp')]]};
+    return {q: L[lang].dyeQ(nm), a, nums: [[tr('nE'), tr('vE')], [tr('nCnt'), L[lang].vCnt(this.cnt.a, this.cnt.r)], [tr('nMat'), L[lang].matInfo[P.mat]], [tr('nExp'), tr('vExp')]]};
   }
 };
 
-// ---------------------------------------------------------------- 2. Mis sim: ionlar va elektronlar
+// ---------------------------------------------------------------- 2. Mis sim: ionlar, elektronlar va Joul–Lens qonuni
+// Sim: mis, S = 1 mm², l = 1 m. Issiqlik balansi: C·dT/dt = I²R(T) − h·A·(T − T0) − ε·σ·A·(T⁴ − T0⁴).
+const WIRE = {T0: 293, R0: .0168, al: .0039, C: 3.45, hA: .212, rad: 1.21e-10, fast: 10};
 SC.cu = {
-  B: 9, bg: [.06, .04, .035], fog: .055, yaw: Math.PI / 2, pitch: 0, pos: [0, .75, .75],
+  B: 9, bg: [.06, .04, .035], fog: .055, tint: [.72, .45, .25], view: {yaw: Math.PI / 2, pitch: 0, d: 3, tgt: [0, .75, .75]},
+  T: WIRE.T0,
   init() {
     const a = 3, B = this.B;
     this.ions = [];
@@ -525,45 +623,55 @@ SC.cu = {
       for (const o of [[0, 0, 0], [.5, .5, 0], [.5, 0, .5], [0, .5, .5]])
         this.ions.push({s: [-B + a * (i + .5 + o[0]), -B + a * (j + .5 + o[1]), -B + a * (k + .5 + o[2])], ph: [rnd(0, 6.3), rnd(0, 6.3), rnd(0, 6.3)], w: rnd(8, 12), kick: 0});
     this.el = [];
-    for (let n = 0; n < 300; n++) { const d = randDir(); this.el.push({p: [rnd(-B, B), rnd(-B, B), rnd(-B, B)], v: d.map(x => x * 5)}); }
+    for (let n = 0; n < 300; n++) { const d = randDir(); this.el.push({p: [rnd(-B, B), rnd(-B, B), rnd(-B, B)], v: d.map(x => x * 5), t: rnd(0, .4)}); }
     this.el[0].u = this.el[0].p.slice(); this.trail = []; this.tt = 0; this.flash = [];
   },
-  tau() { return Math.min(1.2, Math.max(.06, .35 * 293 / P.Tcu)); },
+  R() { return WIRE.R0 * (1 + WIRE.al * (this.T - WIRE.T0)); },
+  power() { return P.I ** 2 * this.R(); },
+  tau() { return Math.min(1.2, Math.max(.09, .35 * WIRE.T0 / this.T)); },
   step(dt) {
-    const B = this.B, tau = this.tau(), vd = 1.4 * P.I / 10, acc = -vd / tau, kick = .16 * (P.I / 10) ** 2;
+    const B = this.B, tau = this.tau(), vd = 1.4 * P.I / 25, acc = -vd / tau, kick = Math.min(.35, .35 * (P.I / 40) ** 2);
+    const loss = WIRE.hA * (this.T - WIRE.T0) + WIRE.rad * (this.T ** 4 - WIRE.T0 ** 4);
+    this.T = Math.min(1350, Math.max(WIRE.T0, this.T + (this.power() - loss) / WIRE.C * dt * WIRE.fast));
     for (const [n, e] of this.el.entries()) {
-      e.v[0] += acc * dt;
+      e.v[0] += acc * dt; e.t += dt;
       const dp = [e.v[0] * dt, e.v[1] * dt, e.v[2] * dt];
       e.p[0] = wrapB(e.p[0] + dp[0], B); e.p[1] = wrapB(e.p[1] + dp[1], B); e.p[2] = wrapB(e.p[2] + dp[2], B);
       if (n === 0) { e.u[0] += dp[0]; e.u[1] += dp[1]; e.u[2] += dp[2]; }
       if (Math.random() < dt / tau) {
-        e.v = randDir().map(x => x * 5);
-        if (kick > .003) {
+        e.v = randDir().map(x => x * 5); e.t = 0;
+        if (kick > .004) {
           let best = null, bd = 1e9;
           for (const io of this.ions) { const d = (io.s[0] - e.p[0]) ** 2 + (io.s[1] - e.p[1]) ** 2 + (io.s[2] - e.p[2]) ** 2; if (d < bd) { bd = d; best = io; } }
-          best.kick = Math.min(.4, best.kick + kick);
-          if (this.flash.length < 60) this.flash.push({p: e.p.slice(), life: .3});
+          best.kick = Math.min(.42, best.kick + kick);
+          if (this.flash.length < 90) this.flash.push({p: e.p.slice(), q: best.s, life: 1, k: Math.min(1, .3 + kick * 3)});
         }
       }
     }
-    for (const io of this.ions) io.kick *= Math.exp(-dt / 1.2);
-    for (const f of this.flash) f.life -= dt;
+    for (const io of this.ions) io.kick *= Math.exp(-dt / 1.1);
+    for (const f of this.flash) f.life -= dt / .35;
     this.flash = this.flash.filter(f => f.life > 0);
     this.tt += dt;
     if (this.tt > .04) { this.tt = 0; this.trail.push(this.el[0].u.slice()); if (this.trail.length > 170) this.trail.shift(); }
   },
   draw() {
-    const t = simT, base = .07 * Math.sqrt(P.Tcu / 293);
+    const t = simT, base = .08 * Math.sqrt(this.T / WIRE.T0), hot = Math.min(1, (this.T - WIRE.T0) / 600), tau = this.tau(), pow = Math.min(1, P.I / 30);
+    const c0 = [.82 + .18 * hot, .5 - .2 * hot, .3 - .2 * hot];
     for (const io of this.ions) {
-      const A = base + io.kick, h = Math.min(1, io.kick * 3);
+      const A = base + io.kick, h = Math.min(1, io.kick * 3.2);
       spheres.add(io.s[0] + A * Math.sin(io.w * t + io.ph[0]), io.s[1] + A * Math.sin(io.w * 1.1 * t + io.ph[1]), io.s[2] + A * Math.sin(io.w * .93 * t + io.ph[2]),
-        .48, .82 + .18 * h, .5 + .3 * h, .3 + .12 * h, h * .5);
+        .48, c0[0] + (1 - c0[0]) * h, c0[1] + (.72 - c0[1]) * h, c0[2] + (.3 - c0[2]) * h, Math.min(1, .45 * hot + .55 * h));
     }
     for (const e of this.el) {
+      const en = Math.min(1, e.t / tau) * pow;
       spheres.add(e.p[0], e.p[1], e.p[2], .11, .6, .85, 1, 1);
-      glows.add(e.p[0], e.p[1], e.p[2], .5, .3, .7, 1, .9);
+      glows.add(e.p[0], e.p[1], e.p[2], .4 + .3 * en, .3, .7, 1, .6 + .6 * en);
     }
-    for (const f of this.flash) glows.add(f.p[0], f.p[1], f.p[2], .9, 1, .6, .25, f.life * 2.5);
+    // uchqun elektrondan ionga o'tadi: berilgan energiya
+    for (const f of this.flash) {
+      const s = 1 - f.life;
+      glows.add(f.p[0] + (f.q[0] - f.p[0]) * s, f.p[1] + (f.q[1] - f.p[1]) * s, f.p[2] + (f.q[2] - f.p[2]) * s, .45 + .55 * s, 1, .62, .2, 1.5 * f.k * Math.min(1, f.life * 2.5));
+    }
     if (P.follow) this.drawTrail(this.el[0]);
   },
   drawTrail(e) {
@@ -571,20 +679,19 @@ SC.cu = {
     const n = this.trail.length;
     for (let k = 0; k < n; k++) { const q = this.trail[k]; glows.add(e.p[0] + q[0] - e.u[0], e.p[1] + q[1] - e.u[1], e.p[2] + q[2] - e.u[2], .28, 1, .85, .2, .15 + .6 * k / n); }
   },
-  ctrls: [['Tcu', 'temp', 77, 600, 1, v => fmt(v) + ' K'], ['I', 'cur', 0, 10, .5, v => fmt(v, 1) + (lang === 'uz' ? ' A' : ' А')]],
+  ctrls: [],
   extra() { return followBtn(); },
   cap() {
-    const vd = P.I / (8.5e28 * 1.602e-19 * 1e-6) * 1e3;
-    const rho = 1.68e-8 * P.Tcu / 293;
-    return {q: tr('cuQ'), a: L[lang].cuA(fmt(P.I, 1), fmt(vd, 3)),
-      nums: [[tr('nN'), tr('vN')], [tr('nVd'), fmt(vd, 3) + (lang === 'uz' ? ' mm/s' : ' мм/с')], [tr('nVf'), tr('vVf')], [tr('nRho'), sci(rho, 2) + (lang === 'uz' ? ' Om·m' : ' Ом·м')], [tr('nNote'), tr('vCuNote')]]};
+    const uz = lang === 'uz', vd = P.I / (8.5e28 * 1.602e-19 * 1e-6) * 1e3, W = this.power(), Tc = this.T - 273;
+    return {q: tr('cuQ'), a: L[lang].cuA(fmt(P.I), fmt(W, 1), fmt(Tc)),
+      nums: [[tr('nLaw'), tr('vLaw')], [tr('nR'), fmt(this.R() * 1e3, 1) + (uz ? ' mOm' : ' мОм')], [tr('nVd'), fmt(vd, 2) + (uz ? ' mm/s' : ' мм/с')], [tr('nVf'), tr('vVf')], [tr('nN'), tr('vN')], [tr('nNote'), tr('vCuNote')]]};
   }
 };
 
 // ---------------------------------------------------------------- 3. Havo: gaz molekulalari
 const RG = 8.314, VS = 140;
 SC.gas = {
-  B: 11, bg: [.025, .045, .08], fog: .04, yaw: 0, pitch: 0,
+  B: 11, bg: [.025, .045, .08], fog: .04, tint: [.55, .72, .9], view: {yaw: .4, pitch: -.2, d: 12, tgt: [0, 0, 0]},
   init() {
     const B = this.B;
     this.m = [];
@@ -657,12 +764,19 @@ SC.gas = {
 };
 function followBtn() { return `<div class="row"><button id="bFollow" aria-pressed="${P.follow}">${esc(tr('follow'))}</button></div>`; }
 
-// ---------------------------------------------------------------- kamera
+// ---------------------------------------------------------------- kamera: nishon atrofida aylanadi (Blender kabi)
 const ORDER = ['dye', 'cu', 'gas'];
-let cur = 'dye';
-const cam = {yaw: 0, pitch: 0, pos: [0, 0, 0]};
-let dive = 1, gyro = null, gyroOn = false, yawOff = 0, stereo = false, idle = 0;
+let cur = 'dye', mode = null;
+const cam = {yaw: .4, pitch: -.3, d: 29, tgt: [0, 0, 0]};
+const aim = {yaw: .4, pitch: -.3, d: 29, tgt: [0, 0, 0]};
+let dive = null, gyro = null, gyroOn = false, yawOff = 0, stereo = false, idle = 0;
+const shift = [0, 0], keys = new Set();
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const ease5 = t => t * t * t * (t * (6 * t - 15) + 10);
+const wide = () => innerWidth > 760;
+const fovY = () => cv.clientWidth < cv.clientHeight ? 1.45 : 1.15;
 function gyroQuat() {
   const d = Math.PI / 180, x = gyro.b * d, y = gyro.a * d, z = -gyro.g * d;
   const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2), s1 = Math.sin(x / 2), s2 = Math.sin(y / 2), s3 = Math.sin(z / 2);
@@ -680,76 +794,233 @@ function basis() {
   const f = [sy * cp, sp, -cy * cp], r = [cy, 0, sy];
   return [r, cross(r, f), [-f[0], -f[1], -f[2]]];
 }
-function startDive() { dive = 0; }
+const nearYaw = (y, ref) => y + 2 * Math.PI * Math.round((ref - y) / (2 * Math.PI));
+function orbit(dx, dy) {
+  const k = 3.4 / Math.max(320, Math.min(cv.clientWidth, cv.clientHeight));
+  if (gyroOn) { yawOff += dx * k; return; }
+  aim.yaw += dx * k; aim.pitch = clamp(aim.pitch - dy * k, -1.55, 1.55);
+}
+function moveTgt(v) { const m = SC[cur].B * 1.3; aim.tgt = aim.tgt.map((t, i) => clamp(t + v[i], -m, m)); }
+function pan(dx, dy) {
+  const [r, u] = basis(), s = 2 * Math.tan(fovY() / 2) * Math.max(2, cam.d) / cv.clientHeight;
+  moveTgt(r.map((v, i) => (-dx * v + dy * u[i]) * s));
+}
+function zoom(f) {
+  const lo = .8, d = aim.d * f;
+  // eng yaqin masofadan keyin kamera to'xtamaydi: ichkariga qarab yuradi
+  if (d < lo) { const b = basis()[2], go = (lo - d) * 2.2; moveTgt(b.map(v => -v * go)); }
+  aim.d = clamp(d, lo, SC[cur].B * 5);
+}
+function snapView(yaw, pitch) { if (yaw != null) aim.yaw = nearYaw(yaw, cam.yaw); aim.pitch = pitch; idle = 0; }
+function resetView() { const v = SC[cur].view; aim.yaw = nearYaw(v.yaw, cam.yaw); aim.pitch = v.pitch; aim.d = v.d; aim.tgt = v.tgt.slice(); yawOff = 0; idle = 0; }
+function moveCam(raw) {
+  if (keys.size && mode === 'sim') {
+    const [r, u, b] = basis(), s = 5 * raw, g = (a, c) => (keys.has(a) ? 1 : 0) - (keys.has(c) ? 1 : 0);
+    const f = g('KeyW', 'KeyS'), h = g('KeyD', 'KeyA'), v = g('KeyE', 'KeyQ');
+    moveTgt([0, 1, 2].map(i => (-b[i] * f + r[i] * h + u[i] * v) * s));
+    idle = 0;
+  }
+  idle += raw;
+  if (!reduce && !gyroOn && !dive && (mode === 'home' || (idle > 12 && cur !== 'cu'))) aim.yaw += .05 * raw;
+  const k = 1 - Math.exp(-raw * (dive || mode === 'home' ? 2.6 : 15));
+  cam.yaw += (aim.yaw - cam.yaw) * k; cam.pitch += (aim.pitch - cam.pitch) * k;
+  cam.d *= Math.exp(Math.log(aim.d / cam.d) * k);
+  cam.tgt = cam.tgt.map((v, i) => v + (aim.tgt[i] - v) * k);
+  const open = document.body.classList.contains('open'), W = cv.clientWidth || 1;
+  const sx = mode === 'home' ? (wide() ? .34 : 0) : open && wide() ? -$('panel').offsetWidth / W : 0;
+  const sy = mode === 'home' ? (wide() ? .12 : .08) : open && !wide() ? .5 : 0, ks = 1 - Math.exp(-raw * 6);
+  shift[0] += (sx - shift[0]) * ks; shift[1] += (sy - shift[1]) * ks;
+}
+
+// ---------------------------------------------------------------- sho'ng'ish: bir xil sur'atdagi uzluksiz yaqinlashish
+function startDive(o) {
+  if (reduce) { endPhoto(); dive = null; afterDive(); return; }
+  dive = Object.assign({t: 0, T: 3, from: SC[cur].B * 40, tint: null, photo: null}, o);
+  document.body.classList.add('diving');
+}
+const tintOf = k => k === 'dye' ? objRGB.map(v => v / 255) : SC[k].tint || null;
+function endPhoto() {
+  const pc = $('pcv');
+  $('photo').hidden = true; $('photo').style.opacity = 1;
+  pc.style.transform = ''; pc.style.webkitMaskImage = pc.style.maskImage = '';
+}
+let hinted = false;
+function afterDive() {
+  document.body.classList.remove('diving');
+  poke();
+  if (hinted || mode !== 'sim') return;
+  hinted = true;
+  const h = $('hint');
+  h.textContent = tr(matchMedia('(pointer: coarse)').matches ? 'hintT' : 'hint');
+  h.hidden = false; h.style.opacity = 1;
+  setTimeout(hideHint, 7000);
+}
+function hideHint() { const h = $('hint'); if (h.hidden) return; h.style.opacity = 0; setTimeout(() => { h.hidden = true; }, 800); }
+// Surat va 3D sahna bitta kamera harakati bilan kattalashadi; bosilgan nuqta ekran markaziga siljiydi
+function photoStep(p, e, fy) {
+  const {x, y} = dive.photo, pc = $('pcv'), w = cv.clientWidth, h = cv.clientHeight;
+  const s = Math.exp(Math.log(dive.from / cam.d) * e), c = smooth(.03, .8, p);
+  const px = x + (w / 2 - x) * c, py = y + (h / 2 - y) * c;
+  const R = 1.5 * SC[cur].B * h / 2 / Math.tan(fy / 2) / dive.from * smooth(.02, .3, p);
+  const g = `radial-gradient(circle at ${x}px ${y}px, transparent ${(R * .7).toFixed(2)}px, #000 ${(R * 1.7 + .01).toFixed(2)}px)`;
+  pc.style.webkitMaskImage = g; pc.style.maskImage = g;
+  pc.style.transform = `translate(${px - x}px,${py - y}px) scale(${s})`;
+  $('photo').style.opacity = 1 - smooth(.62, .88, p);
+  return [2 * px / w - 1, 1 - 2 * py / h];
+}
+
+// ---------------------------------------------------------------- sahifalar: bosh sahifa va simulyatsiya
+function stateHash() {
+  const a = mode === 'sim' ? [cur] : [];
+  if (mode === 'sim' && cur === 'dye') a.push(objRGB.map(v => v.toString(16).padStart(2, '0')).join(''));
+  if (mode === 'sim' && cur === 'dye' && P.mat === 'kau') a.push('kau');
+  if (lang === 'ru') a.push('ru');
+  return a.join('-');
+}
+function parseHash() {
+  const a = location.hash.slice(1).split('-');
+  return {k: a.find(x => ORDER.includes(x)), c: a.find(x => /^[0-9a-f]{6}$/i.test(x)), kau: a.includes('kau'), ru: a.includes('ru')};
+}
+function syncHash(push) {
+  const h = stateHash();
+  if (location.hash.slice(1) === h) return;
+  try { if (push) location.hash = h; else history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); } catch (e) {}
+}
+function setScene(k) {
+  cur = k;
+  const S = SC[k];
+  if (!S.mols && !S.ions && !S.m) S.init();
+  ansOpen = false;
+  $('cmp').hidden = $('hud').hidden = k !== 'cu';
+  if (k === 'cu') $('s_I').value = P.I;
+  buildCtrl();
+}
+function openPanel(on) { if (on) hideHint(); document.body.classList.toggle('open', on); $('bPanel').setAttribute('aria-pressed', on); poke(); }
+function openSim(k, how, photo) {
+  const from = mode === 'home' ? cam.d : null;
+  mode = 'sim';
+  document.body.classList.remove('home');
+  openPanel(false);
+  setScene(k);
+  resetView();
+  cam.d = aim.d; cam.tgt = aim.tgt.slice();
+  if (how === 'photo') { cam.yaw = aim.yaw; cam.pitch = aim.pitch; shift[0] = shift[1] = 0; startDive({T: 4, tint: objRGB.map(v => v / 255), photo}); }
+  else if (how === 'none') { cam.yaw = aim.yaw; cam.pitch = aim.pitch; dive = null; afterDive(); }
+  else startDive(from ? {T: 2.4, from} : {T: 3.2, tint: tintOf(k)});
+}
+function showHome() {
+  mode = 'home';
+  if (dive) { dive = null; endPhoto(); document.body.classList.remove('diving'); }
+  if (gyroOn) { gyroOn = false; stereo = false; syncTools(); }
+  openPanel(false); hideHint();
+  document.body.classList.add('home');
+  setScene(cur);
+  aim.d = SC[cur].B * 3; aim.pitch = -.3; aim.tgt = [0, 0, 0];
+}
+function route() {
+  const {k, c, kau, ru} = parseHash();
+  if (ru && lang !== 'ru') { lang = 'ru'; applyLang(); }
+  if (!k) { if (mode !== 'home') showHome(); return; }
+  if (c && k === 'dye') setObj([0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16)));
+  if (k === 'dye') P.mat = kau ? 'kau' : 'pl';
+  if (mode === 'sim' && cur === k) { buildCtrl(); return; }
+  openSim(k);
+}
+addEventListener('hashchange', route);
 
 // ---------------------------------------------------------------- panel
-function buildTabs() {
-  $('tabs').innerHTML = ORDER.map((k, i) => `<button data-s="${k}" aria-pressed="${k === cur}">${esc(L[lang].tabs[i][0])}<small>${esc(L[lang].tabs[i][1])}</small></button>`).join('');
+function buildCards() {
+  $('cards').innerHTML = ORDER.map((k, i) => `<button class="card" data-s="${k}"><small>${esc(L[lang].tabs[i][1])}</small><b>${esc(L[lang].tabs[i][0])}</b><span>${esc(L[lang].cards[i])}</span></button>`).join('');
 }
 function slider(id, key, lo, hi, st, f) {
   return `<label class="sl"><span>${esc(tr(key))}</span><input type="range" id="s_${id}" min="${lo}" max="${hi}" step="${st}" value="${P[id]}"><output id="o_${id}">${esc(f(P[id]))}</output></label>`;
 }
 function buildCtrl() {
-  const S = SC[cur];
+  const S = SC[cur], t = L[lang].tabs[ORDER.indexOf(cur)];
+  $('ttl').firstElementChild.textContent = $('pT').textContent = t[0];
+  $('ttl').lastElementChild.textContent = t[1];
   $('ctrl').innerHTML = S.ctrls.map(c => slider(...c)).join('') + slider('speed', 'speed', .1, 2, .05, v => fmt(v, 2) + '×') + S.extra();
-  buildCap();
+  buildCap(); hud();
 }
 let ansOpen = false;
 function buildCap() {
   const c = SC[cur].cap();
-  $('q').textContent = c.q;
+  $('q').textContent = $('qchip').textContent = c.q;
   $('a').textContent = c.a;
   $('a').hidden = !ansOpen;
   $('bAns').textContent = tr(ansOpen ? 'ansHide' : 'ansShow');
   const nums = xrMode ? c.nums.concat([[tr('nXR'), tr('xrOn')]]) : c.nums;
   $('nums').innerHTML = nums.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
 }
+function hud() {
+  if (cur !== 'cu') return;
+  const S = SC.cu, h = clamp((S.T - 293) / 620, 0, 1), uz = lang === 'uz', c = [205 + 50 * h, 127 - 50 * h, 70 - 45 * h].map(Math.round).join(',');
+  $('wire').style.background = `linear-gradient(rgba(255,255,255,.28),rgba(0,0,0,.28)),rgb(${c})`;
+  $('wire').style.boxShadow = `0 0 ${Math.round(34 * h)}px rgba(255,${Math.round(90 + 40 * h)},30,${h.toFixed(2)})`;
+  $('hT').textContent = fmt(S.T - 273) + ' °C';
+  $('hP').textContent = 'I²R = ' + fmt(S.power(), 1) + (uz ? ' J/s' : ' Дж/с');
+  $('o_I').textContent = fmt(P.I) + (uz ? ' A' : ' А');
+}
 function applyLang() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = tr(e.dataset.t); });
+  document.querySelectorAll('[data-tt]').forEach(e => { e.setAttribute('aria-label', tr(e.dataset.tt)); if (e.tagName === 'BUTTON') e.title = tr(e.dataset.tt); });
   $('bLang').textContent = lang === 'uz' ? 'Рус' : 'Oʻzb';
-  $('fold').textContent = tr($('panel').classList.contains('min') ? 'unfold' : 'fold');
   document.title = tr('title');
   $('bXR').textContent = tr(xrMode === 'immersive-ar' ? 'xrAR' : 'xrVR');
-  buildTabs(); buildCtrl();
+  buildCards(); buildCtrl();
 }
-function setScene(k, keepDive) {
-  cur = k;
-  const S = SC[k];
-  if (!S.mols && !S.ions && !S.m) S.init();
-  cam.yaw = S.yaw; cam.pitch = S.pitch; cam.pos = (S.pos || [0, 0, 0]).slice();
-  ansOpen = false;
-  $('cmp').hidden = k !== 'cu';
-  buildTabs(); buildCtrl();
-  if (!keepDive) startDive();
-}
-
-$('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (b && b.dataset.s !== cur) setScene(b.dataset.s); });
-$('ctrl').addEventListener('input', e => {
-  const id = e.target.id.replace('s_', '');
+function setParam(id, v) {
   if (!(id in P)) return;
-  P[id] = +e.target.value;
+  P[id] = v;
   if (id === 'Tgas' && SC.gas.m) SC.gas.setT(P.Tgas);
-  const c = (SC[cur].ctrls.find(x => x[0] === id) || [0, 0, 0, 0, 0, v => fmt(v, 2) + '×'])[5];
-  $('o_' + id).textContent = c(P[id]);
-  buildCap();
-});
+  if (id !== 'I') $('o_' + id).textContent = (SC[cur].ctrls.find(x => x[0] === id) || [0, 0, 0, 0, 0, x => fmt(x, 2) + '×'])[5](v);
+  buildCap(); hud();
+}
+for (const id of ['ctrl', 'hud']) $(id).addEventListener('input', e => setParam(e.target.id.replace('s_', ''), +e.target.value));
 $('ctrl').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
   if (b.id === 'bPhoto') $('file').click();
-  else if (b.id === 'bDive') startDive();
+  else if (b.id === 'bDive') { openPanel(false); resetView(); startDive({tint: tintOf(cur)}); }
   else if (b.id === 'bFollow') { P.follow = !P.follow; b.setAttribute('aria-pressed', P.follow); }
-  else if (b.dataset.c) { setObj(b.dataset.c.split(',').map(Number)); buildCtrl(); startDive(); }
+  else if (b.dataset.m) { P.mat = b.dataset.m; buildCtrl(); syncHash(); }
+  else if (b.dataset.c) { setObj(b.dataset.c.split(',').map(Number)); buildCtrl(); syncHash(); }
 });
+$('cards').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { openSim(b.dataset.s); syncHash(true); } });
+$('cards').addEventListener('pointerover', e => { const b = e.target.closest('[data-s]'); if (b && e.pointerType === 'mouse' && mode === 'home' && b.dataset.s !== cur) { setScene(b.dataset.s); aim.d = SC[cur].B * 3; } });
+$('hPhoto').onclick = () => $('file').click();
+$('bHome').onclick = () => { showHome(); syncHash(true); };
+$('bPanel').onclick = () => openPanel(!document.body.classList.contains('open'));
+$('bClose').onclick = () => openPanel(false);
+$('qchip').onclick = () => openPanel(true);
+$('bReset').onclick = resetView;
 $('bAns').onclick = () => { ansOpen = !ansOpen; buildCap(); };
-$('fold').onclick = () => { const p = $('panel'); p.classList.toggle('min'); $('fold').textContent = tr(p.classList.contains('min') ? 'unfold' : 'fold'); };
-$('bLang').onclick = () => { lang = lang === 'uz' ? 'ru' : 'uz'; applyLang(); };
+$('bLang').onclick = () => { lang = lang === 'uz' ? 'ru' : 'uz'; applyLang(); syncHash(); };
 $('bFull').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };
-setInterval(() => { if (cur === 'dye' && !document.hidden) { const c = SC.dye.cap(); const dd = $('nums').querySelectorAll('dd'); if (dd[1]) dd[1].textContent = c.nums[1][1]; } }, 400);
+setInterval(() => {
+  if (document.hidden || mode !== 'sim') return;
+  hud();
+  if (!document.body.classList.contains('open')) return;
+  const c = SC[cur].cap(), dd = $('nums').querySelectorAll('dd');
+  if (cur === 'dye' && dd[1]) dd[1].textContent = c.nums[1][1];
+  if (cur === 'cu') { $('a').textContent = c.a; if (dd[1]) dd[1].textContent = c.nums[1][1]; }
+}, 200);
 
-// ---------------------------------------------------------------- surat: buyumga bosish -> rang -> sho'ng'ish
-let picking = false;
+// Tugmalar 3,5 s tegilmasa yashirinadi, harakat bo'lsa qaytadi
+function poke() {
+  document.body.classList.remove('idle');
+  clearTimeout(poke.h);
+  poke.h = setTimeout(() => {
+    const b = document.body.classList, f = document.activeElement;
+    if (mode !== 'sim' || b.contains('open') || !$('qr').hidden || !$('photo').hidden || ptrs.size || (f && f.closest('#bar,#foot') && f.matches(':focus-visible'))) return poke();
+    b.add('idle');
+  }, 3500);
+}
+for (const t of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(t, poke, {passive: true, capture: true});
+
+// ---------------------------------------------------------------- surat: buyumga bosish -> rang -> uzluksiz sho'ng'ish
+let imgBox = null;
 $('file').onchange = e => {
   const f = e.target.files[0];
   e.target.value = '';
@@ -760,79 +1031,248 @@ $('file').onchange = e => {
   im.src = url;
 };
 function showPhoto(im) {
-  const ov = $('photo'), pc = $('pcv'), w = innerWidth, h = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  const pc = $('pcv'), w = innerWidth, h = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
   pc.width = Math.round(w * dpr); pc.height = Math.round(h * dpr); pc.style.width = w + 'px'; pc.style.height = h + 'px';
   const ctx = pc.getContext('2d', {willReadFrequently: true});
   const s = Math.min(w / im.width, h / im.height), dw = im.width * s, dh = im.height * s;
+  imgBox = [(w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2];
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, pc.width, pc.height);
-  ctx.drawImage(im, (w - dw) / 2 * dpr, (h - dh) / 2 * dpr, dw * dpr, dh * dpr);
-  pc.style.transition = 'none'; pc.style.transform = ''; pc.style.filter = '';
-  ov.style.transition = 'none'; ov.style.opacity = 1; ov.hidden = false; $('ring').hidden = true;
-  ov.querySelector('p').hidden = false;
-  picking = true;
+  ctx.drawImage(im, imgBox[0] * dpr, imgBox[1] * dpr, dw * dpr, dh * dpr);
+  endPhoto(); $('photo').className = 'pick'; $('photo').hidden = false;
+  recReady().then(ok => { if (ok) recPost({}); });
 }
 $('pcv').addEventListener('pointerdown', e => {
-  if (!picking) return;
-  picking = false;
-  const pc = $('pcv'), r = pc.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, dpr = pc.width / r.width;
+  if ($('photo').className !== 'pick') return;
+  const pc = $('pcv'), x = e.clientX, y = e.clientY, dpr = pc.width / innerWidth;
+  if (x < imgBox[0] || y < imgBox[1] || x > imgBox[2] || y > imgBox[3]) return;
   const k = Math.max(3, Math.round(7 * dpr)), cx = Math.round(x * dpr), cy = Math.round(y * dpr);
   const d = pc.getContext('2d').getImageData(Math.max(0, cx - k), Math.max(0, cy - k), 2 * k, 2 * k).data;
-  let s = [0, 0, 0], n = 0;
-  for (let i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++; }
-  const rgb = s.map(v => v / Math.max(1, n));
-  const ring = $('ring'); ring.style.left = x + 'px'; ring.style.top = y + 'px'; ring.style.background = `rgb(${rgb.map(Math.round).join(',')})`; ring.hidden = false;
-  $('photo').querySelector('p').hidden = true;
-  setObj(rgb);
-  setScene('dye', true);
-  dive = -0.35;
-  pc.style.transformOrigin = `${x}px ${y}px`;
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    pc.style.transition = reduce ? 'none' : 'transform 1.9s cubic-bezier(.55,0,.85,.35), filter 1.9s';
-    pc.style.transform = 'scale(30)'; pc.style.filter = 'blur(6px)';
-    ring.hidden = true;
-  }));
-  setTimeout(() => { const ov = $('photo'); ov.style.transition = 'opacity .7s'; ov.style.opacity = 0; }, reduce ? 300 : 1300);
-  setTimeout(() => { $('photo').hidden = true; }, reduce ? 900 : 2100);
+  const s = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; }
+  setObj(s.map(v => v / (d.length / 4)));
+  askMat(x, y);
 });
-$('bPhotoX').onclick = () => { picking = false; $('photo').hidden = true; };
+$('bPhotoX').onclick = () => { tap = null; endPhoto(); };
+
+// ---------------------------------------------------------------- material: polimer zanjirlari va suratdagi buyumni tanish
+// Zanjir: uglerod o'zagi va vodorodlar. Kauchukda zanjirlar o'ralgan va oltingugurt (sariq) bilan bog'langan.
+function makeChains(mols) {
+  const out = [], B = 9.4;
+  for (let n = 0; n < 11; n++) {
+    let p = randDir().map(v => v * rnd(5, 9)), d = randDir();
+    const c = [];
+    for (let i = 0; i < 46; i++) {
+      d = d.map(v => v + gauss() * .26);
+      for (const m of mols) { const q = [p[0] - m.c[0], p[1] - m.c[1], p[2] - m.c[2]], l = Math.hypot(...q); if (l < 2.6) d = d.map((v, k) => v + q[k] / l * (2.6 - l) * .8); }
+      const l0 = Math.hypot(...p); if (l0 < 3.6) d = d.map((v, k) => v + p[k] / (l0 || 1) * .5);
+      d = nrm(d.map((v, k) => Math.abs(p[k]) > B ? v - Math.sign(p[k]) * .7 : v));
+      p = p.map((v, k) => v + d[k] * .42);
+      const s = nrm(cross(d, Math.abs(d[1]) < .9 ? [0, 1, 0] : [1, 0, 0])), z = cross(d, s), g = i % 2 ? 1 : -1;
+      c.push({p: p.map((v, k) => v + z[k] * .13 * g), h: s, z: z.map(v => v * g)});
+    }
+    out.push({c, ph: rnd(0, 6.3)});
+  }
+  const links = [];
+  for (let k = 0; k < 4000 && links.length < 16; k++) {
+    const a = Math.floor(rnd(0, 11)), b = Math.floor(rnd(0, 11)), i = Math.floor(rnd(2, 44)), j = Math.floor(rnd(2, 44));
+    if (a === b) continue;
+    const q = out[a].c[i].p, r = out[b].c[j].p, l = Math.hypot(q[0] - r[0], q[1] - r[1], q[2] - r[2]);
+    if (l > .9 && l < 2.2) links.push([a, i, b, j]);
+  }
+  return {out, links};
+}
+function drawChains(S) {
+  const t = simT, ru = P.mat === 'kau', amp = ru ? .3 : .07, w = ru ? 1.5 : 2.4;
+  const at = (ch, i) => { const c = ch.c[i], s = amp * Math.sin(w * t + i * .33 + ch.ph), u = amp * Math.cos(w * .8 * t + i * .27 + ch.ph); return [c.p[0] + c.h[0] * s + c.z[0] * u, c.p[1] + c.h[1] * s + c.z[1] * u, c.p[2] + c.h[2] * s + c.z[2] * u]; };
+  for (const ch of S.chains.out) for (let i = 0; i < ch.c.length; i++) {
+    const c = ch.c[i], q = at(ch, i), j = .03 * Math.sin(9 * t + i * 2.1);
+    spheres.add(q[0], q[1], q[2], .25, .34, .38, .43, 0);
+    for (const g of [-1, 1]) {
+      if (ru && g > 0 && i % 4) continue;
+      const k = .3 + j, r = ru && g > 0 ? .24 : .14, m = ru && g > 0 ? .38 : .62;
+      spheres.add(q[0] + (c.h[0] * g + c.z[0] * .6) * k, q[1] + (c.h[1] * g + c.z[1] * .6) * k, q[2] + (c.h[2] * g + c.z[2] * .6) * k, r, m, m + .03, m + .06, 0);
+    }
+  }
+  if (ru) for (const [a, i, b, j] of S.chains.links) {
+    const p = at(S.chains.out[a], i), q = at(S.chains.out[b], j);
+    for (const s of [.33, .67]) spheres.add(p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s, p[2] + (q[2] - p[2]) * s, .3, .95, .82, .2, .15);
+  }
+}
+
+// Tanish: CLIP ViT-B/32 (OpenAI, MIT litsenziyasi). Ro'yxatdagi har bir buyum tavsifining vektori CLIP.e da tayyor turadi,
+// surat vektori alohida oqimda hisoblanadi, shuning uchun sahifa qotmaydi. Model (~60 MB) faqat so'ralganda, bir marta yuklanadi.
+const CLIP = {"lx":[["ruchka","ручка","pl"],["marker","маркер","pl"],["butilka","бутылка","pl"],["paket","пакет","pl"],["chelak","ведро","pl"],["chizgʻich","линейка","pl"],["kompyuter sichqonchasi","компьютерная мышь","pl"],["klaviatura","клавиатура","pl"],["pult","пульт","pl"],["yondirgich","зажигалка","pl"],["stakan","стакан","pl"],["kalkulyator","калькулятор","pl"],["taroq","расчёска","pl"],["tish choʻtkasi","зубная щётка","pl"],["oʻchirgʻich","ластик","kau"],["toʻp","мяч","kau"],["shina","шина","kau"],["krossovka","кроссовка","kau"],["rezinka","резинка","kau"],["rezina etik","резиновые сапоги","kau"],["rezina qoʻlqop","резиновые перчатки","kau"],["shar","воздушный шар","kau"],["mix","гвоздь","me"],["vint","винт","me"],["otvyortka","отвёртка","me"],["bolgʻa","молоток","me"],["qoshiq","ложка","me"],["vilka","вилка","me"],["kalit","ключ","me"],["qulf","замок","me"],["qaychi","ножницы","me"],["tanga","монета","me"],["skrepka","скрепка","me"],["zanjir","цепь","me"],["sim","провод","me"],["gayka kaliti","гаечный ключ","me"],["tova","сковорода","me"],["konserva bankasi","консервная банка","me"],["kitob","книга","-"],["qogʻoz","бумага","-"],["yogʻoch qalam","карандаш","-"],["yogʻoch","дерево","-"],["shisha stakan","стеклянный стакан","-"],["piyola","кружка","-"],["qoʻl","рука","-"],["odam","человек","-"],["kiyim","одежда","-"],["meva","фрукт","-"],["oʻsimlik","растение","-"],["ovqat","еда","-"],["telefon","телефон","-"],["noutbuk","ноутбук","-"],["devor","стена","-"],["hayvon","животное","-"],["bino","здание","-"]],"e":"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"};
+const MODEL = 'https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/onnx/vision_model_bnb4.onnx';
+const REC = `import * as ort from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs';
+ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/'; ort.env.wasm.numThreads = 1;
+let ses = null;
+async function load(url) {
+  let c = null, r = null;
+  try { c = await caches.open('mikroolam-1'); r = await c.match(url); } catch (e) {}
+  if (!r) {
+    const f = await fetch(url);
+    if (!f.ok) throw new Error('HTTP ' + f.status);
+    const n = +f.headers.get('content-length') || 58e6, rd = f.body.getReader(), parts = [];
+    for (let got = 0;;) { const s = await rd.read(); if (s.done) break; parts.push(s.value); got += s.value.length; postMessage({p: Math.min(1, got / n)}); }
+    r = new Response(new Blob(parts));
+    try { if (c) await c.put(url, r.clone()); } catch (e) {}
+  }
+  return ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), {executionProviders: ['wasm']});
+}
+onmessage = async e => {
+  try {
+    ses = ses || load(e.data.url);
+    const s = await ses;
+    if (!e.data.px) return;
+    const o = await s.run({pixel_values: new ort.Tensor('float32', e.data.px, [2, 3, 224, 224])});
+    postMessage({id: e.data.id, v: o.image_embeds.data});
+  } catch (x) { ses = null; postMessage({id: e.data.id, err: String(x)}); }
+};`;
+let rec = null, recId = 0, onLoad = null;
+const recWait = new Map();
+function recPost(m) {
+  if (!rec) {
+    rec = new Worker(URL.createObjectURL(new Blob([REC], {type: 'text/javascript'})), {type: 'module'});
+    rec.onmessage = e => {
+      if (e.data.p != null) { if (onLoad) onLoad(e.data.p); return; }
+      const w = recWait.get(e.data.id);
+      recWait.delete(e.data.id);
+      if (w) e.data.err ? w[1](new Error(e.data.err)) : w[0](e.data.v);
+    };
+    rec.onerror = () => { rec = null; for (const w of recWait.values()) w[1](new Error('worker')); recWait.clear(); };
+  }
+  rec.postMessage(Object.assign({url: MODEL}, m));
+}
+const recReady = async () => { try { return !!await (await caches.open('mikroolam-1')).match(MODEL); } catch (e) { return false; } };
+const unit = a => { const l = Math.hypot(...a) || 1; return Array.from(a, v => v / l); };
+let labelVec = null;
+// Bosilgan joy atrofi va butun surat ko'riladi, ikkalasining o'rtachasi olinadi
+async function recognise(x, y) {
+  const pc = $('pcv'), k = pc.width / innerWidth, [l, t, r, b] = imgBox, N = 224 * 224, px = new Float32Array(6 * N);
+  const s = Math.min(r - l, b - t) * .75, x0 = clamp(x - s / 2, l, r - s), y0 = clamp(y - s / 2, t, b - s);
+  [[x0, y0, s, s], [l, t, r - l, b - t]].forEach(([a, c, w, h], n) => {
+    const q = document.createElement('canvas'); q.width = q.height = 224;
+    const g = q.getContext('2d'); g.drawImage(pc, a * k, c * k, w * k, h * k, 0, 0, 224, 224);
+    const d = g.getImageData(0, 0, 224, 224).data, M = [.48145466, .4578275, .40821073], D = [.26862954, .26130258, .27577711];
+    for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) px[(n * 3 + j) * N + i] = (d[i * 4 + j] / 255 - M[j]) / D[j];
+  });
+  const v = await new Promise((ok, no) => { const id = ++recId; recWait.set(id, [ok, no]); recPost({id, px}); });
+  if (!labelVec) { const u = Int8Array.from(atob(CLIP.e), c => c.charCodeAt(0)); labelVec = CLIP.lx.map((_, i) => unit(u.subarray(i * 512, (i + 1) * 512))); }
+  const p = CLIP.lx.map(() => 0);
+  for (const n of [0, 1]) {
+    const q = unit(v.subarray(n * 512, (n + 1) * 512)), lo = labelVec.map(e => 100 * e.reduce((a, z, i) => a + z * q[i], 0));
+    const mx = Math.max(...lo), ex = lo.map(z => Math.exp(z - mx)), su = ex.reduce((a, z) => a + z, 0);
+    ex.forEach((z, i) => { p[i] += z / su / 2; });
+  }
+  const i = p.indexOf(Math.max(...p));
+  return p[i] > .3 ? {p: p[i], uz: CLIP.lx[i][0], ru: CLIP.lx[i][1], m: CLIP.lx[i][2]} : null;
+}
+let tap = null;
+async function askMat(x, y) {
+  const my = tap = {x, y}, see = $('mSee');
+  $('mCol').style.background = `rgb(${objRGB.join(',')})`;
+  $('mAsk').textContent = L[lang].matAsk(L[lang].names[colorName(objRGB)]);
+  $('mBtns').innerHTML = Object.entries(L[lang].mats).map(([k, v]) => `<button data-m="${k}">${esc(v)}</button>`).join('');
+  $('ring').style.left = x + 'px'; $('ring').style.top = y + 'px';
+  see.textContent = '';
+  $('photo').className = 'ask';
+  const go = async () => {
+    see.textContent = tr('matWait');
+    onLoad = p => { if (tap === my) see.textContent = p < 1 ? L[lang].matLoad(Math.round(p * 100)) : tr('matWait'); };
+    let r = null;
+    try { r = await recognise(x, y); } catch (e) { console.warn('tanish:', e.message); }
+    if (tap !== my) return;
+    see.textContent = r ? L[lang].matSee(r[lang], L[lang].mats[r.m], Math.round(r.p * 100)) : tr('matNone');
+    $('mBtns').querySelectorAll('button').forEach(b => b.classList.toggle('main', !!r && b.dataset.m === r.m));
+  };
+  if (await recReady()) { if (tap === my) go(); return; }
+  if (tap !== my) return;
+  see.innerHTML = `<button id="bRec">${esc(tr('matBtn'))}</button>`;
+  $('bRec').onclick = go;
+}
+$('mBtns').addEventListener('click', e => {
+  const b = e.target.closest('[data-m]');
+  if (!b || !tap) return;
+  const {x, y} = tap, m = b.dataset.m;
+  tap = null;
+  if (m !== 'me') P.mat = m;
+  $('photo').className = '';
+  $('pcv').style.transformOrigin = `${x}px ${y}px`;
+  openSim(m === 'me' ? 'cu' : 'dye', 'photo', {x, y});
+  if (m === 'me') toast(tr('matMe'));
+  syncHash(true);
+});
 
 // ---------------------------------------------------------------- boshqaruv: sichqoncha, barmoq, klaviatura
 const ptrs = new Map();
-let pinch0 = 0, hintOff = false;
-function hideHint() { if (!hintOff) { hintOff = true; $('hint').style.opacity = 0; setTimeout(() => $('hint').hidden = true, 900); } }
-setTimeout(hideHint, 9000);
-function moveFwd(dz) {
-  const [, , b] = basis(), B = SC[cur].B - 1.2;
-  cam.pos = cam.pos.map((v, i) => Math.max(-B, Math.min(B, v - b[i] * dz)));
-}
-cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); idle = 0; hideHint(); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+let pinch = null;
+const twoPtr = () => { const [a, b] = [...ptrs.values()]; return {d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; };
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  if (e.button === 1) e.preventDefault();
+  ptrs.set(e.pointerId, [e.clientX, e.clientY, e.button === 2 || e.button === 1 || e.shiftKey]);
+  idle = 0; hideHint();
+  if (document.body.classList.contains('open') && !wide()) openPanel(false);
+  pinch = ptrs.size === 2 ? twoPtr() : null;
+});
 cv.addEventListener('pointermove', e => {
-  if (!ptrs.has(e.pointerId)) return;
-  const p = ptrs.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1];
-  ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-  idle = 0;
-  if (ptrs.size === 1) {
-    const k = 2.6 / Math.max(300, Math.min(cv.clientWidth, cv.clientHeight));
-    if (gyroOn) yawOff -= dx * k; else { cam.yaw -= dx * k; cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + dy * k)); }
-  } else if (ptrs.size === 2) {
-    const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    moveFwd((d - pinch0) * .03); pinch0 = d;
+  const p = ptrs.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p[0], dy = e.clientY - p[1];
+  p[0] = e.clientX; p[1] = e.clientY; idle = 0;
+  if (ptrs.size === 1) { if (p[2]) pan(dx, dy); else orbit(dx, dy); }
+  else if (ptrs.size === 2 && pinch) {
+    const n = twoPtr();
+    zoom(pinch.d / n.d); pan(n.c[0] - pinch.c[0], n.c[1] - pinch.c[1]); pinch = n;
   }
 });
-const up = e => ptrs.delete(e.pointerId);
+const up = e => { ptrs.delete(e.pointerId); pinch = null; };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-cv.addEventListener('wheel', e => { e.preventDefault(); idle = 0; moveFwd(-e.deltaY * .01); }, {passive: false});
+cv.addEventListener('wheel', e => { e.preventDefault(); idle = 0; hideHint(); zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0016)); }, {passive: false});
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
-  const k = e.key;
-  if (k === 'ArrowLeft') cam.yaw -= .08; else if (k === 'ArrowRight') cam.yaw += .08;
-  else if (k === 'ArrowUp') cam.pitch = Math.min(1.45, cam.pitch + .06); else if (k === 'ArrowDown') cam.pitch = Math.max(-1.45, cam.pitch - .06);
-  else if (k === 'w' || k === 'W') moveFwd(.6); else if (k === 's' || k === 'S') moveFwd(-.6);
-  else if (k >= '1' && k <= '3') setScene(ORDER[+k - 1]);
+  if (e.key === 'Escape') { if (!$('qr').hidden) $('qr').hidden = true; else if (!$('photo').hidden && !dive) $('bPhotoX').click(); else openPanel(false); return; }
+  if (mode !== 'sim' || e.ctrlKey || e.metaKey || e.altKey || e.target.type === 'range') return;
+  const st = {ArrowLeft: [-26, 0], ArrowRight: [26, 0], ArrowUp: [0, -26], ArrowDown: [0, 26]}[e.key];
+  if (st) orbit(...st);
+  else if (/^Key[WASDQE]$/.test(e.code)) { keys.add(e.code); return; }
+  else if (e.key === '+' || e.key === '=') zoom(.85); else if (e.key === '-') zoom(1.18);
+  else if (e.key === '1') snapView(0, 0); else if (e.key === '3') snapView(-Math.PI / 2, 0); else if (e.key === '7') snapView(null, -1.55);
+  else if (e.key === 'Home' || e.key === '0') resetView();
   else return;
-  if (e.target.type === 'range' && k.startsWith('Arrow')) return;
   idle = 0; e.preventDefault();
 });
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+// O'qlar belgisi: bosilsa shu tomondan ko'rinadi, sudralsa aylanadi
+const AXES = [['X', [1, 0, 0], '#ff7a68', -Math.PI / 2, 0], ['Y', [0, 1, 0], '#93dd72', null, -1.55], ['Z', [0, 0, 1], '#6fb2ff', 0, 0]];
+$('giz').innerHTML = '<circle cx="52" cy="52" r="50" fill="rgba(0,0,0,.3)"/>' + AXES.map(([n, , c]) => `<line id="gl${n}" x1="52" y1="52" stroke="${c}" stroke-width="3"/>`).join('')
+  + AXES.map(([n, , c], i) => `<circle id="gn${n}" data-v="${i},-1" r="7" fill="${c}" fill-opacity=".3" stroke="${c}"/><g id="gp${n}" data-v="${i},1"><circle r="11" fill="${c}"/><text y="4.5">${n}</text></g>`).join('');
+let gizOrder = '';
+function drawGiz(r, u, b) {
+  const z = [];
+  for (const [n, a] of AXES) {
+    const x = dot(a, r) * 36, y = -dot(a, u) * 36, dz = dot(a, b);
+    $('gl' + n).setAttribute('x2', 52 + x); $('gl' + n).setAttribute('y2', 52 + y);
+    $('gp' + n).setAttribute('transform', `translate(${52 + x} ${52 + y})`);
+    $('gn' + n).setAttribute('cx', 52 - x); $('gn' + n).setAttribute('cy', 52 - y);
+    z.push([dz, 'gp' + n], [-dz, 'gn' + n]);
+  }
+  const o = z.sort((p, q) => p[0] - q[0]).map(v => v[1]), key = o.join();
+  if (key !== gizOrder && !gizDrag) { gizOrder = key; for (const id of o) $('giz').appendChild($(id)); }
+}
+let gizDrag = null;
+$('giz').addEventListener('pointerdown', e => { $('giz').setPointerCapture(e.pointerId); gizDrag = {x: e.clientX, y: e.clientY, m: 0, v: e.target.closest('[data-v]')}; });
+$('giz').addEventListener('pointermove', e => { if (!gizDrag) return; const dx = e.clientX - gizDrag.x, dy = e.clientY - gizDrag.y; gizDrag.m += Math.abs(dx) + Math.abs(dy); gizDrag.x = e.clientX; gizDrag.y = e.clientY; if (gizDrag.m > 4) orbit(dx * 2, dy * 2); });
+$('giz').addEventListener('pointerup', () => {
+  if (gizDrag && gizDrag.m <= 4 && gizDrag.v) {
+    const [i, s] = gizDrag.v.dataset.v.split(',').map(Number), a = AXES[i];
+    snapView(a[3] == null ? null : a[3] + (s < 0 ? Math.PI : 0), a[4] * s);
+  }
+  gizDrag = null;
+});
+$('giz').addEventListener('pointercancel', () => { gizDrag = null; });
 
 // ---------------------------------------------------------------- giroskop va Cardboard (faqat ochiq HTTPS sahifada)
 const coarse = matchMedia('(pointer: coarse)').matches;
@@ -853,7 +1293,7 @@ $('bVR').onclick = async () => {
   if (stereo) { stereo = false; syncTools(); return; }
   if (!gyroOn && !await enableGyro()) return;
   stereo = true; syncTools();
-  $('panel').classList.add('min'); $('fold').textContent = tr('unfold');
+  openPanel(false);
   try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch (e) {}
 };
 
@@ -882,7 +1322,7 @@ $('bXR').onclick = async () => {
       if (xr.phase === 'mini' && xr.c) { xr.phase = 'dive'; xr.t = 0; xr.P = xr.c.slice(); xr.Hd = xr.head.slice(); }
       else if (xr.phase === 'inside') { xr.phase = 'mini'; xr.c = null; }
     });
-    xrSession.addEventListener('squeeze', () => setScene(ORDER[(ORDER.indexOf(cur) + 1) % 3], true));
+    xrSession.addEventListener('squeeze', () => setScene(ORDER[(ORDER.indexOf(cur) + 1) % 3]));
     xrSession.addEventListener('end', () => { xrSession = null; xr = null; last = performance.now(); requestAnimationFrame(loop); });
     xrSession.requestAnimationFrame(xrLoop);
   } catch (e) { xrSession = null; toast(tr('xrFail') + (e && e.message || e)); }
@@ -920,8 +1360,9 @@ function updatePanel() {
   const i = ORDER.indexOf(cur), mini = xr.phase === 'mini';
   const title = L[lang].tabs[i][0] + ' — ' + L[lang].tabs[i][1];
   const body = mini ? tr('xrMini') : SC[cur].cap().q;
-  const foot = tr(mini ? 'xrFootMini' : 'xrFootIn');
-  const key = [title, body, foot].join('|');
+  const foot = tr(mini ? 'xrFootMini' : 'xrFootIn'), wire = !mini && cur === 'cu';
+  const live = wire ? 'I = ' + fmt(P.I) + (lang === 'uz' ? ' A' : ' А') + '   T = ' + fmt(Math.round((SC.cu.T - 273) / 5) * 5) + ' °C' : '';
+  const key = [title, body, foot, live].join('|');
   if (key === panelKey) return;
   panelKey = key;
   const c = pcan.getContext('2d'), W = pcan.width, H = pcan.height, f = 'Rubik, system-ui, "Segoe UI", sans-serif';
@@ -931,6 +1372,7 @@ function updatePanel() {
   c.fillStyle = '#ff6b4a'; c.font = `700 46px ${f}`; c.fillText(title, 40, 72);
   c.fillStyle = '#eef4f5'; c.font = `400 38px ${f}`;
   wrapText(c, body, W - 80).slice(0, 5).forEach((l, k) => c.fillText(l, 40, 136 + k * 48));
+  if (live) { c.fillStyle = '#ffb27a'; c.font = `700 54px ${f}`; c.fillText(live, 40, H - 130); c.fillStyle = '#eef4f5'; c.font = `400 32px ${f}`; c.fillText(tr('xrStick'), 40, H - 78); }
   c.fillStyle = '#a3b4b8'; c.font = `400 30px ${f}`; c.fillText(foot, 40, H - 30);
   gl.bindTexture(gl.TEXTURE_2D, panelTex);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -992,6 +1434,8 @@ function xrLoop(time, frame) {
     if (xr.t >= 1) xr.phase = 'inside';
   }
   for (const src of s.inputSources) {
+    const st = src.gamepad && src.gamepad.axes && src.gamepad.axes[3] || 0;
+    if (cur === 'cu' && Math.abs(st) > .3) P.I = clamp(P.I - st * raw * 20, 0, 60);
     const b = src.gamepad && src.gamepad.buttons[4];
     if (!b) continue;
     if (b.pressed && !xr.btn[src.handedness]) xr.panel = !xr.panel;
@@ -1015,13 +1459,98 @@ function xrLoop(time, frame) {
   }
 }
 
-// ---------------------------------------------------------------- QR-kod: talabalar sahifani telefonda ochishi uchun
-// QR-kod fayl ichida tayyor rasm: internet ham, tashqi kutubxona ham kerak emas.
-// U doim asosiy sayt manzilini ko'rsatadi (claude.ai yoki kompyuterdagi fayldan ochilganda ham).
-// Manzil o'zgarsa, rasmni manba skripti bilan qayta yasash kerak.
+// ---------------------------------------------------------------- QR-kod: aynan ochiq turgan simulyatsiya manzili
+// Kod shu yerda, kutubxonasiz yasaladi (bayt rejimi, M daraja, 1–10-versiyalar).
 const SITE = 'https://azatesemuratov9-art.github.io/mikroolam/';
-$('qurl').textContent = SITE;
-$('bQR').onclick = () => { $('qr').hidden = false; };
+function qrMatrix(text) {
+  const EXP = [], LOG = [];
+  for (let i = 0, x = 1; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 256) x ^= 0x11d; }
+  const mul = (a, b) => a && b ? EXP[(LOG[a] + LOG[b]) % 255] : 0;
+  const EC = [0, [10, 1], [16, 1], [26, 1], [18, 2], [24, 2], [16, 4], [18, 4], [22, 4], [22, 5], [26, 5]];
+  const rawOf = v => { let r = (16 * v + 128) * v + 64; if (v > 1) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v > 6) r -= 36; } return r >> 3; };
+  const bytes = [...new TextEncoder().encode(text)];
+  let v = 1;
+  while (v <= 10 && 4 + (v < 10 ? 8 : 16) + bytes.length * 8 > (rawOf(v) - EC[v][0] * EC[v][1]) * 8) v++;
+  if (v > 10) throw new Error('QR: matn uzun');
+  const [ecn, nb] = EC[v], raw = rawOf(v), cap = raw - ecn * nb, bits = [];
+  const put = (x, n) => { for (let i = n - 1; i >= 0; i--) bits.push(x >> i & 1); };
+  put(4, 4); put(bytes.length, v < 10 ? 8 : 16); bytes.forEach(b => put(b, 8));
+  put(0, Math.min(4, cap * 8 - bits.length)); while (bits.length % 8) bits.push(0);
+  const data = [];
+  for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(''), 2));
+  for (let p = 0xec; data.length < cap; p ^= 0xec ^ 0x11) data.push(p);
+  let gen = [1];
+  for (let i = 0; i < ecn; i++) { const g = Array(gen.length + 1).fill(0); gen.forEach((c, j) => { g[j] ^= c; g[j + 1] ^= mul(c, EXP[i]); }); gen = g; }
+  const short = nb - raw % nb, len = Math.floor(raw / nb) - ecn, D = [], E = [];
+  for (let i = 0, k = 0; i < nb; i++) {
+    const d = data.slice(k, k += len + (i < short ? 0 : 1)), r = Array(ecn).fill(0);
+    for (const x of d) { const f = x ^ r.shift(); r.push(0); for (let j = 0; j < ecn; j++) r[j] ^= mul(gen[j + 1], f); }
+    D.push(d); E.push(r);
+  }
+  const out = [];
+  for (let i = 0; i <= len; i++) for (const d of D) if (i < d.length) out.push(d[i]);
+  for (let i = 0; i < ecn; i++) for (const e of E) out.push(e[i]);
+  const n = 17 + 4 * v, M = Array.from({length: n}, () => Array(n).fill(0)), F = Array.from({length: n}, () => Array(n).fill(0));
+  const set = (x, y, c) => { if (x >= 0 && y >= 0 && x < n && y < n) { M[y][x] = c ? 1 : 0; F[y][x] = 1; } };
+  for (let i = 0; i < n; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+  for (const [cx, cy] of [[3, 3], [n - 4, 3], [3, n - 4]]) for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) { const q = Math.max(Math.abs(x), Math.abs(y)); set(cx + x, cy + y, q !== 2 && q !== 4); }
+  if (v > 1) {
+    const na = Math.floor(v / 7) + 2, step = Math.ceil((v * 4 + 4) / (na * 2 - 2)) * 2, pos = [6];
+    for (let p = n - 7; pos.length < na; p -= step) pos.splice(1, 0, p);
+    pos.forEach((cx, i) => pos.forEach((cy, j) => {
+      if ((!i && !j) || (!i && j === na - 1) || (i === na - 1 && !j)) return;
+      for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) set(cx + x, cy + y, Math.max(Math.abs(x), Math.abs(y)) !== 1);
+    }));
+  }
+  const format = m => {
+    let r = m; for (let i = 0; i < 10; i++) r = r << 1 ^ (r >> 9) * 0x537;
+    const b = (m << 10 | r) ^ 0x5412, g = i => b >> i & 1;
+    for (let i = 0; i < 6; i++) set(8, i, g(i));
+    set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8));
+    for (let i = 9; i < 15; i++) set(14 - i, 8, g(i));
+    for (let i = 0; i < 8; i++) set(n - 1 - i, 8, g(i));
+    for (let i = 8; i < 15; i++) set(8, n - 15 + i, g(i));
+    set(8, n - 8, 1);
+  };
+  format(0);
+  if (v > 6) {
+    let r = v; for (let i = 0; i < 12; i++) r = r << 1 ^ (r >> 11) * 0x1f25;
+    const b = v << 12 | r;
+    for (let i = 0; i < 18; i++) { const c = b >> i & 1, p = n - 11 + i % 3, q = Math.floor(i / 3); set(p, q, c); set(q, p, c); }
+  }
+  for (let right = n - 1, i = 0; right > 0; right -= 2) {
+    if (right === 6) right = 5;
+    for (let k = 0; k < n; k++) for (let j = 0; j < 2; j++) {
+      const x = right - j, y = (right + 1 & 2) === 0 ? n - 1 - k : k;
+      if (!F[y][x] && i < out.length * 8) { M[y][x] = out[i >> 3] >> 7 - (i & 7) & 1; i++; }
+    }
+  }
+  const MASK = [(x, y) => (x + y) % 2, (x, y) => y % 2, x => x % 3, (x, y) => (x + y) % 3, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2, (x, y) => x * y % 2 + x * y % 3, (x, y) => (x * y % 2 + x * y % 3) % 2, (x, y) => ((x + y) % 2 + x * y % 3) % 2];
+  const flip = m => { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!F[y][x] && !MASK[m](x, y)) M[y][x] ^= 1; };
+  const score = () => {
+    let s = 0, dark = 0;
+    const lines = M.map(r => r.join('')).concat(M.map((_, x) => M.map(r => r[x]).join('')));
+    for (const l of lines) { for (const r of l.match(/0{5,}|1{5,}/g) || []) s += r.length - 2; s += 40 * (l.match(/(?=10111010000|00001011101)/g) || []).length; }
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { dark += M[y][x]; if (x && y && M[y][x] === M[y - 1][x] && M[y][x] === M[y][x - 1] && M[y][x] === M[y - 1][x - 1]) s += 3; }
+    return s + 10 * Math.floor(Math.abs(dark / n / n - .5) * 20);
+  };
+  let best = 0, bs = 1e9;
+  for (let m = 0; m < 8; m++) { flip(m); format(m); const s = score(); if (s < bs) { bs = s; best = m; } flip(m); }
+  flip(best); format(best);
+  return M;
+}
+function qrSvg(text) {
+  const M = qrMatrix(text), N = M.length + 8;
+  const d = M.map((r, y) => r.map((c, x) => c ? `M${x + 4} ${y + 4}h1v1h-1z` : '').join('')).join('');
+  return `<svg viewBox="0 0 ${N} ${N}" shape-rendering="crispEdges" role="img" aria-label="QR"><path fill="#fff" d="M0 0h${N}v${N}H0z"/><path fill="#000" d="${d}"/></svg>`;
+}
+$('bQR').onclick = () => {
+  const h = stateHash(), url = SITE + (h ? '#' + h : '');
+  $('qrc').innerHTML = qrSvg(url);
+  $('qurl').textContent = url;
+  $('qrCap').textContent = mode === 'sim' ? L[lang].qrSim(L[lang].tabs[ORDER.indexOf(cur)][0]) : tr('qrCap');
+  $('qr').hidden = false;
+};
 $('bQRx').onclick = () => { $('qr').hidden = true; };
 $('qr').onclick = e => { if (e.target.id === 'qr') $('qr').hidden = true; };
 
@@ -1039,42 +1568,49 @@ let last = performance.now();
 function loop(now) {
   if (xrSession) return;
   requestAnimationFrame(loop);
-  const raw = Math.min(.05, (now - last) / 1000);
+  const raw = clamp((now - last) / 1000, 0, .05);
   last = now;
   advance(raw * P.speed);
-  if (dive < 1) dive = Math.min(1, dive + raw / 2.6);
-  idle += raw;
-  if (!gyroOn && !reduce && idle > 8 && dive >= 1) cam.yaw += .035 * raw;
+  moveCam(raw);
+  if (dive && (dive.t += raw) >= dive.T) { endPhoto(); dive = null; afterDive(); }
   render();
 }
 function render() {
   const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-  const S = SC[cur];
+  const S = SC[cur], fy = fovY(), [r, u, b] = basis();
+  let d = cam.d, fogC = S.bg, fogK = 1, ox = shift[0], oy = shift[1];
+  if (dive) {
+    const p = Math.min(1, dive.t / dive.T), e = ease5(p);
+    d = cam.d * Math.exp(Math.log(dive.from / cam.d) * (1 - e));
+    // avval faqat buyumning rangi ko'rinadi, keyin u molekulalarga ajraladi
+    if (dive.tint) { const m = smooth(.35, .92, p); fogC = S.bg.map((v, i) => dive.tint[i] + (v - dive.tint[i]) * m); fogK = 1 + 8 * (1 - m); }
+    if (dive.photo) [ox, oy] = photoStep(p, e, fy);
+  }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, W, H);
-  gl.clearColor(S.bg[0], S.bg[1], S.bg[2], 1);
+  gl.clearColor(fogC[0], fogC[1], fogC[2], 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   fill();
-  const [r, u, b] = basis(), e = Math.max(0, Math.min(1, dive)), ease = 1 - (1 - e) ** 3;
-  const back = (1 - ease) * 40, eye = [cam.pos[0] + b[0] * back, cam.pos[1] + b[1] * back, cam.pos[2] + b[2] * back];
-  const fogD = S.fog * (.35 + .65 * ease);
+  const eye = cam.tgt.map((v, i) => v + b[i] * d), fogD = S.fog * Math.min(1, 1.2 * S.B / d) * fogK, far = Math.max(200, d + 4 * S.B);
   if (stereo) {
-    const w2 = Math.floor(W / 2), Pm = persp(1.4, w2 / H, .05, 200);
+    const w2 = Math.floor(W / 2), Pm = persp(1.4, w2 / H, .05, far);
     for (const s of [-1, 1]) {
-      const ey = [eye[0] + r[0] * s * .14, eye[1] + r[1] * s * .14, eye[2] + r[2] * s * .14];
+      const ey = eye.map((v, i) => v + r[i] * s * .14);
       gl.viewport(s < 0 ? 0 : w2, 0, w2, H);
-      drawView(Pm, viewM(r, u, b, ey), ey, fogD, S.bg);
+      drawView(Pm, viewM(r, u, b, ey), ey, fogD, fogC);
     }
   } else {
-    const as = W / H, fy = as < 1 ? 1.45 : 1.15;
-    drawView(persp(fy, as, .05, 200), viewM(r, u, b, eye), eye, fogD, S.bg);
+    const Pm = persp(fy, W / H, .05, far);
+    Pm[8] -= ox; Pm[9] -= oy;
+    drawView(Pm, viewM(r, u, b, eye), eye, fogD, fogC);
   }
+  if (mode !== 'sim') return;
+  drawGiz(r, u, b);
   if (cur === 'cu') {
     const sx = r[0], sy = u[0], l = Math.hypot(sx, sy), k = l > .05 ? 34 * Math.min(1, l) / l : 0, ex = 55 + sx * k, ey = 55 - sy * k;
     for (const [id, tid, sg] of [['cmpI', 'cmpIt', 1], ['cmpE', 'cmpEt', -1]]) {
-      const x2 = 55 + sg * (ex - 55), y2 = 55 + sg * (ey - 55);
-      $(id).setAttribute('x2', x2.toFixed(1)); $(id).setAttribute('y2', y2.toFixed(1));
+      $(id).setAttribute('x2', (55 + sg * (ex - 55)).toFixed(1)); $(id).setAttribute('y2', (55 + sg * (ey - 55)).toFixed(1));
       $(tid).setAttribute('x', (55 + sg * (ex - 55) * 1.22 - 6).toFixed(1)); $(tid).setAttribute('y', (55 + sg * (ey - 55) * 1.22 + 5).toFixed(1));
     }
   }
@@ -1087,10 +1623,11 @@ function start(d) {
   setObj(d && d.col || objRGB);
   setScene(d && ORDER.includes(d.cur) ? d.cur : 'dye');
   applyLang();
+  if (d && d.mode === 'sim') openSim(cur, 'none'); else route();
   requestAnimationFrame(loop);
 }
 const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => ({cur, lang, col: objRGB, P}));
+if (hot && hot.snapshot) hot.snapshot(() => ({mode, cur, lang, col: objRGB, P}));
 if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
 }
 }

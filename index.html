@@ -118,6 +118,7 @@ body.diving #hud{opacity:0}
 .qbox button{background:#111;color:#fff}
 #nogl{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:24px;text-align:center;font-size:18px}
 [hidden]{display:none!important}
+@media(max-height:480px){#foot{zoom:.7;flex-wrap:nowrap}#hud{flex:none;width:340px}#giz{zoom:.8}} /* telefon yotiq turganda */
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -642,8 +643,33 @@ const wavG = (() => {
   return {vao, n: ix.length};
 })();
 
+// Balandlik sirti (potensial relyefi): f(u, v) -> [x, y, z, qiymat]; och chiziqlar — teng qiymat chiziqlari
+const SRF = prog(`#version 300 es
+layout(location=0) in vec4 p; uniform mat4 uP, uV; out vec3 vW; out float vF;
+void main(){ vW = p.xyz; vF = p.w; gl_Position = uP*uV*vec4(p.xyz,1.); }`,
+`#version 300 es
+precision highp float; in vec3 vW; in float vF; uniform vec3 uEye, uFog; uniform float uFogD, uL; out vec4 o; ${LIT}
+void main(){ vec3 V = normalize(uEye - vW), n = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(n,V) < 0.) n = -n;
+  vec3 b = vec3(.13,.18,.27), c = vF > 0. ? mix(b, vec3(.95,.3,.22), pow(clamp(vF,0.,1.),.6)) : mix(b, vec3(.2,.45,1.), pow(clamp(-vF,0.,1.),.6));
+  float k = vF*uL, w = max(fwidth(k), 1e-5), q = abs(fract(k + .5) - .5)/w; c = mix(c, vec3(1.,.93,.72), (1. - smoothstep(.5,1.5,q))*(1. - smoothstep(.25,.6,w))*.75);
+  o = vec4(mix(uFog, lit(c, n, V, .25), exp(-length(uEye - vW)*uFogD)), 1.); }`);
+class Surf {
+  constructor(nx, nz) {
+    this.nx = nx; this.nz = nz; this.key = null; this.d = new Float32Array((nx + 1) * (nz + 1) * 4);
+    const ix = []; for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * (nx + 1) + i; ix.push(k, k + 1, k + nx + 1, k + 1, k + nx + 2, k + nx + 1); }
+    this.n = ix.length; this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
+    this.b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.b); gl.bufferData(gl.ARRAY_BUFFER, this.d.byteLength, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW); gl.bindVertexArray(null);
+  }
+  build(key, f) {
+    if (key === this.key) return this; this.key = key;
+    let k = 0; for (let j = 0; j <= this.nz; j++) for (let i = 0; i <= this.nx; i++) { this.d.set(f(i / this.nx, j / this.nz), k); k += 4; }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.d); return this;
+  }
+}
+
 // Har kadrda to'ldiriladigan ro'yxatlar
-let solids = [], glass = [], quads = [], labels = [], wavs = [];
+let solids = [], glass = [], quads = [], labels = [], wavs = [], surfs = [];
 const solid = (g, m, c, glow = 0) => solids.push({g, m, c, glow});
 const glas = (g, m, c) => glass.push({g, m, c});
 const quad = (tex, o, u, w, k = 1) => quads.push({tex, o, u, w, k});
@@ -651,7 +677,8 @@ const label = (s, p, h = .55, c = '#eef4f5') => labels.push({s: String(s), p, h:
 const board = (b, o, w, yaw = 0) => quad(b.tex, o, [w / 2 * Math.cos(yaw), 0, -w / 2 * Math.sin(yaw)], [0, w / 2 * b.c.height / b.c.width, 0]);
 // src: [{p, a, ph, gate: [nx, nz, c]}]
 const wav = o => wavs.push(o);
-function clearLists() { spheres.n = glows.n = tubes.n = beams.n = 0; solids = []; glass = []; quads = []; labels = []; wavs = []; }
+const surf = (s, lv) => surfs.push({s, lv});
+function clearLists() { spheres.n = glows.n = tubes.n = beams.n = 0; solids = []; glass = []; quads = []; labels = []; wavs = []; surfs = []; }
 function uploadLists() { spheres.upload(); glows.upload(); tubes.upload(); beams.upload(); }
 
 function drawView(P, V, eye, fogD, fog, s = 1) {
@@ -674,6 +701,7 @@ function drawView(P, V, eye, fogD, fog, s = 1) {
       gl.drawElements(gl.TRIANGLES, wavG.n, gl.UNSIGNED_SHORT, 0);
     }
   }
+  if (surfs.length) { common(SRF); for (const {s, lv} of surfs) { gl.uniform1f(SRF.u.uL, lv); gl.bindVertexArray(s.vao); gl.drawElements(gl.TRIANGLES, s.n, gl.UNSIGNED_SHORT, 0); } }
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.activeTexture(gl.TEXTURE0);
   const qd = (tex, o, u, w, k) => { gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform3fv(QUD.u.uO, o); gl.uniform3fv(QUD.u.uU, u); gl.uniform3fv(QUD.u.uW, w); gl.uniform1f(QUD.u.uM, k); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
@@ -758,7 +786,7 @@ const wlC = l => l < 385 ? [.55, .45, .8] : l > 760 ? [.5, .16, .14] : wlRGB(l).
 const cexp = (a, f) => [a * Math.cos(f), a * Math.sin(f)];
 
 // ---- sahnalar ro'yxati
-const ORDER = [], COURSE = {opt: {uz: 'Optika', ru: 'Оптика'}, mol: {uz: 'Molekulyar fizika', ru: 'Молекулярная физика'}, el: {uz: 'Elektr', ru: 'Электричество'}};
+const ORDER = [], COURSE = {opt: {uz: 'Optika', ru: 'Оптика'}, mol: {uz: 'Molekulyar fizika', ru: 'Молекулярная физика'}, el: {uz: 'Elektr va magnetizm', ru: 'Электричество и магнетизм'}};
 // o.ctrls: [id, [uz, ru], min, max, qadam, format, boshlang'ich, ko'rinish sharti]; o.groups: [{id, opts: [[uz, ru], ...]}]
 function scene(id, course, num, name, o) {
   Object.assign(o, {id, course, num, name});
@@ -3119,6 +3147,971 @@ scene('mol18', 'mol', 18, ['Kristall panjara va qattiq jism issiqlik sigʻimi', 
   }
 });
 
+// ================================================================ ELEKTR VA MAGNETIZM: umumiy qism va 1–6-mavzular
+const EB = [.024, .03, .056];
+const eps0 = 8.8541878e-12, kE = 8.98755e9, qE = 1.602177e-19, mE = 9.10938e-31, mP = 1.672622e-27, mu0 = 4e-7 * Math.PI, cL = 2.99792458e8;
+const POS = [1, .34, .28], NEG = [.36, .62, 1], EF = [1, .66, .3], BF = [.32, .9, .78], CUP = [.82, .5, .3], STL = [.62, .66, .72], DRK = [.2, .23, .28];
+const cEF = '#ffb766', cBF = '#6cf0d6', cPOS = '#ff8a78', cNEG = '#8fbcff', cF = '#8dff9d', cY = '#ffd27a', cGR = '#b9c7ca';
+const PFX = [[1e9, 'G', 'Г'], [1e6, 'M', 'М'], [1e3, 'k', 'к'], [1, '', ''], [1e-3, 'm', 'м'], [1e-6, 'µ', 'мк'], [1e-9, 'n', 'н'], [1e-12, 'p', 'п'], [1e-15, 'f', 'ф']];
+const uV = ['V', 'В'], uA_ = ['A', 'А'], uN_ = ['N', 'Н'], uC_ = ['C', 'Кл'], uF = ['F', 'Ф'], uJ = ['J', 'Дж'], uW_ = ['W', 'Вт'], uO_ = ['Ω', 'Ом'], uTl = ['T', 'Тл'], uWb = ['Wb', 'Вб'], uHn = ['H', 'Гн'], uVm = ['V/m', 'В/м'], uS_ = ['s', 'с'], uHz = ['Hz', 'Гц'];
+// Qiymat + birlik, old qo'shimchasi avtomatik tanlanadi
+function si(v, u, n = 3) {
+  if (!isFinite(v)) return '∞';
+  const a = Math.abs(v), p = a < 1e-18 ? PFX[3] : PFX.find(q => a >= q[0] * .9995) || PFX[8], x = v / p[0];
+  return fmt(x, x ? clamp(n - 1 - Math.floor(Math.log10(Math.abs(x)) + 1e-6), 0, 3) : 0).replace('-', '−') + ' ' + T2(p[1] + u[0], p[2] + u[1]);
+}
+const un = (uz, ru, d = 0) => v => fmt(v, d).replace('-', '−') + ' ' + T2(uz, ru);
+const nC = un('nC', 'нКл'), cm_ = d => un('cm', 'см', d), volt = un('V', 'В');
+// Yaxlit o'q: yuqori chegara va belgilar
+const ax_ = (v, n = 4) => { v = Math.max(v, 1e-6); const p = 10 ** Math.floor(Math.log10(v / n)), s = [1, 2, 2.5, 5, 10].find(k => k * p * n >= v * .9999) * p; return {y: [0, s * n], yt: Array.from({length: n + 1}, (_, i) => +(i * s).toPrecision(3))}; };
+const memoE = (o, k, key, f) => { const m = o.mm || (o.mm = {}); if (!m[k] || m[k].key !== key) m[k] = {key, v: f()}; return m[k].v; };
+const fibM = {};
+const fib = n => fibM[n] || (fibM[n] = Array.from({length: n}, (_, i) => { const y = 1 - 2 * (i + .5) / n, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [r * Math.cos(a), y, r * Math.sin(a)]; }));
+const hsh = (i, k = 1) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+const dst = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+// Zaryadlar to'plami Q = [{p, q, r}] uchun maydon va potensial (k = 1)
+function Ef(Q, p) { let x = 0, y = 0, z = 0; for (const o of Q) { const a = p[0] - o.p[0], b = p[1] - o.p[1], c = p[2] - o.p[2], r = Math.max(o.r || .3, Math.hypot(a, b, c)), k = o.q / (r * r * r); x += k * a; y += k * b; z += k * c; } return [x, y, z]; }
+const Ph = (Q, p) => { let s = 0; for (const o of Q) s += o.q / Math.max(o.r || .3, dst(p, o.p)); return s; };
+// Bio–Savar: segs = [[a, b], ...], k = 1
+function bSav(segs, p) { let x = 0, y = 0, z = 0; for (const [a, b] of segs) { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], rx = p[0] - (a[0] + b[0]) / 2, ry = p[1] - (a[1] + b[1]) / 2, rz = p[2] - (a[2] + b[2]) / 2, r = Math.max(.25, Math.hypot(rx, ry, rz)), k = 1 / (r * r * r); x += (dy * rz - dz * ry) * k; y += (dz * rx - dx * rz) * k; z += (dx * ry - dy * rx) * k; } return [x, y, z]; }
+// Maydon chizig'i
+function trace(F, p, {h = .3, n = 110, s = 1, stop = null, R = 11} = {}) {
+  const L = [p]; L.h = h;
+  for (let i = 0; i < n; i++) { const a = nrm(F(p)), m = nrm(F(vadd(p, a, s * h / 2))); p = vadd(p, m, s * h); L.push(p); if (vlen(p) > R || stop && stop(p, i)) break; }
+  return L;
+}
+function eLines(Q, {n = 22, R = 11, h = .3, r0 = .5} = {}) {
+  const F = p => Ef(Q, p), out = [], A = Q.filter(o => o.q > 0), B = Q.filter(o => o.q < 0);
+  for (const o of A) for (const d of fib(n)) out.push(trace(F, vadd(o.p, d, r0), {h, R, stop: p => B.some(m => dst(m.p, p) < r0)}));
+  for (const o of B) for (const d of fib(n)) { let hit = false; const L = trace(F, vadd(o.p, d, r0), {h, R, s: -1, stop: p => hit = A.some(m => dst(m.p, p) < r0)}); if (!hit) { L.reverse(); out.push(L); } }
+  return out;
+}
+// Chiziqni chizish: strelka va chiziq bo'ylab yuradigan nuqtalar
+function flow(L, c, {r = .022, g = .5, v = 1.6, gap = 4, ar = .5, sz = .24, k = 1} = {}) {
+  const n = L.length - 1; if (n < 2) return;
+  for (let i = 0; i < n; i++) tubes.add(L[i], L[i + 1], r, c, g);
+  if (ar) { const i = clamp(Math.round(n * ar), 1, n - 1), d = nrm(vadd(L[i], L[i - 1], -1)); tubes.add(L[i], vadd(L[i], d, .44), .12, c, g, 0); }
+  if (gap) for (let s = (((simT * v + k * 1.77) % gap + gap) % gap) / L.h; s < n; s += gap / L.h) { const i = Math.floor(s), t = s - i, p = L[i], q = L[i + 1]; glows.add(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t, sz, c[0], c[1], c[2], .8); }
+}
+const straight = (a, b, n = 12) => { const L = Array.from({length: n + 1}, (_, i) => vadd(a, vadd(b, a, -1), i / n)); L.h = Math.max(.01, dst(a, b) / n); return L; };
+function chg(p, q, r = .45, s = true) {
+  const c = q > 0 ? POS : q < 0 ? NEG : [.6, .62, .66];
+  spheres.add(p[0], p[1], p[2], r, c[0], c[1], c[2], .35);
+  if (q) { glows.add(p[0], p[1], p[2], r * 3.4, c[0], c[1], c[2], .5); if (s) label(q > 0 ? '+' : '−', p, r * 1.7); }
+}
+const electron = (p, r = .12, a = .6) => { spheres.add(p[0], p[1], p[2], r, .5, .78, 1, .8); if (a) glows.add(p[0], p[1], p[2], r * 3.6, .3, .62, 1, a); };
+const dotq = (p, s, r = .13) => { const c = s > 0 ? POS : NEG; spheres.add(p[0], p[1], p[2], r, c[0], c[1], c[2], .6); };
+function wire(pts, r = .09, c = CUP, g = .1) { for (let i = 0; i + 1 < pts.length; i++) { tubes.add(pts[i], pts[i + 1], r, c, g); if (i) spheres.add(pts[i][0], pts[i][1], pts[i][2], r, c[0], c[1], c[2], g); } }
+const plen = pts => { let l = 0; for (let i = 0; i + 1 < pts.length; i++) l += dst(pts[i], pts[i + 1]); return l; };
+// Siniq chiziq bo'ylab teng oraliqda yuradigan zaryadlar; ph — bosib o'tilgan yo'l
+function run(pts, ph, {gap = .8, r = .12, f = p => electron(p, r, .45)} = {}) {
+  let d = ((ph % gap) + gap) % gap, acc = 0;
+  for (let i = 0; i + 1 < pts.length; i++) { const l = dst(pts[i], pts[i + 1]); for (; d <= acc + l; d += gap) f(vadd(pts[i], vadd(pts[i + 1], pts[i], -1), l ? (d - acc) / l : 0)); acc += l; }
+}
+const qTo = d => { const n = nrm(d); if (n[0] < -.9999) return [0, 1, 0, 0]; const a = cross([1, 0, 0], n); return vlen(a) < 1e-5 ? [0, 0, 0, 1] : qAx(a, Math.acos(clamp(n[0], -1, 1))); };
+const midp = (a, b, t = .5) => vadd(a, vadd(b, a, -1), t);
+const rod = (a, b, r, c, g = 0) => solid(G.cyl(), xf(midp(a, b), [dst(a, b) / 2, r, r], qTo(vadd(b, a, -1))), [...c, 1], g);
+// Tok manbai: a — manfiy, b — musbat qutb
+function battery(a, b, txt, off = [0, -1, 0], r = .42) { rod(a, midp(a, b, .62), r, DRK, .1); rod(midp(a, b, .62), midp(a, b, .93), r, [.9, .52, .2], .15); rod(midp(a, b, .93), b, r * .4, STL, .1); if (txt) label(txt, vadd(midp(a, b), off), .5, cY); label('+', vadd(midp(a, b, .8), vsc(nrm(off), -.02)), .5); label('−', midp(a, b, .14), .5); }
+function resistor(a, b, txt, {off = [0, .95, 0], c = [.78, .66, .46], g = 0, r = .3, col = cY} = {}) { rod(midp(a, b, .12), midp(a, b, .88), r, g > 0 ? mix3(c, [1, .4, .15], Math.min(1, g)) : c, Math.min(.9, g)); wire([a, b], .09); if (g > .05) { const m = midp(a, b); glows.add(m[0], m[1], m[2], 2.6, 1, .5, .2, Math.min(.9, g)); } if (txt) label(txt, vadd(midp(a, b), off), .5, col); }
+function lamp(p, k, r = .6) { glas(G.ball(), xf(p, r), [1, .95, .8, .16 + .2 * Math.min(1, k)]); const f = Math.min(1, k); for (let i = 0; i < 6; i++) { const a = i / 6 * 2 - 1, b = (i + 1) / 6 * 2 - 1; tubes.add([p[0] + a * r * .6, p[1] + (i & 1 ? .14 : -.14), p[2]], [p[0] + b * r * .6, p[1] + (i & 1 ? -.14 : .14), p[2]], .035, mix3([.4, .3, .28], [1, .85, .5], f), .3 + .7 * f); } if (k > .01) { glows.add(p[0], p[1], p[2], r * (2 + 3.5 * f), 1, .82, .45, 1.1 * f); glows.add(p[0], p[1], p[2], r * 1.4, 1, .95, .8, f); } }
+function bar3(x, y, z, h, c, txt, val, w = .42) { const s = h < 0 ? -1 : 1; h = Math.abs(h); if (h > .02) boxAt([x, y + s * h / 2, z], [w, h / 2, w], c, .25); if (txt) label(txt, [x, y - s * .55, z + w], .5); if (val) label(val, [x, y + s * (h + .5), z], .46, cGR); }
+// Magnit: n — shimoliy uch markazi tomoni
+function magnetBar(p, n, l = 1.4, r = .5) { const a = vadd(p, n, l), b = vadd(p, n, -l); rod(p, a, r, [.92, .25, .22], .12); rod(b, p, r, [.25, .42, .92], .12); label('N', vadd(p, n, l * .55), .62); label('S', vadd(p, n, -l * .55), .62); }
+function needle(p, d, l = .7) { const n = nrm(d); tubes.add(p, vadd(p, n, l), .17, [1, .28, .22], .4, 0); tubes.add(p, vadd(p, n, -l), .17, [.9, .93, .97], .2, 0); spheres.add(p[0], p[1], p[2], .1, .8, .7, .3, .2); }
+// Tokli g'altak: x o'qi bo'ylab
+const coilPts = (x0, x1, R, N, seg = 20) => Array.from({length: N * seg + 1}, (_, i) => { const a = i / seg * TAU; return [x0 + (x1 - x0) * i / (N * seg), R * Math.cos(a), R * Math.sin(a)]; });
+const eS = o => { for (const [k, v] of [['B', 9], ['bg', EB], ['fog', .006]]) if (!(k in o)) o[k] = v; return o; }; // 'view' getter bo'lib qolishi uchun nusxa olinmaydi
+
+scene('el1', 'el', 1, ['Kulon qonuni boʻyicha hisoblar', 'Расчёты по закону Кулона'], Object.defineProperty(eS({
+  w: 21, eps: [1, 2, 81],
+  groups: [{id: 'e1m', opts: [['Ikki zaryad', 'Два заряда'], ['Uch zaryad', 'Три заряда'], ['Atom ichida', 'Внутри атома']]}, {id: 'e1e', on: () => P.e1m < 2, opts: [['Havo', 'Воздух'], ['Kerosin', 'Керосин'], ['Suv', 'Вода']]}],
+  ctrls: [['e1r', ['Masofa r', 'Расстояние r'], 4, 20, .5, cm_(1), 10, () => P.e1m === 0], ['e1h', ['q₃ balandligi h', 'Высота q₃ h'], 0, 8, .25, cm_(1), 4, () => P.e1m === 1], ['e1n', ['Orbita raqami n', 'Номер орбиты n'], 1, 3, 1, v => fmt(v), 1, () => P.e1m === 2],
+    ['e1a', ['Zaryad q₁', 'Заряд q₁'], -20, 20, 1, nC, 10, () => P.e1m < 2], ['e1b', ['Zaryad q₂', 'Заряд q₂'], -20, 20, 1, nC, -10, () => P.e1m < 2]],
+  F(a, b, r) { return kE * a * b * 1e-18 / (this.eps[P.e1e] * (r * .01) ** 2); }, // nC, sm -> N
+  init() { this.bd = this.bd || new Board(); },
+  ball(p, q) { // metall sharcha: ortiqcha zaryad sirtida
+    const s = Math.abs(q); spheres.add(p[0], p[1], p[2], .6, .66, .7, .76, .05);
+    for (const d of fib(Math.round(s * 1.6))) dotq(vadd(p, d, .62), q, .085);
+    if (q) glows.add(p[0], p[1], p[2], 1.6 + s * .06, ...(q > 0 ? POS : NEG), .35);
+    tubes.add(vadd(p, [0, -.6, 0]), [p[0], -3.1, p[2]], .07, [.75, .85, .95], .1); solid(G.cyl(), xf([p[0], -3.2, p[2]], [.1, .8, .8], qAx([0, 0, 1], Math.PI / 2)), [.25, .28, .33, 1]);
+  },
+  len: F => Math.min(4.6, Math.abs(F) / 90e-6 * 1.2),
+  m3() { const h = P.e1h, r = Math.hypot(4.5, h) || .1, A = nrm([4.5, h, 0]), B = nrm([-4.5, h, 0]), a = this.F(P.e1a, 10, r), b = this.F(P.e1b, 10, r); return {r, f1: vsc(A, a), f2: vsc(B, b), f: vadd(vsc(A, a), vsc(B, b))}; },
+  draw() {
+    if (P.e1m === 0) {
+      const x = P.e1r * .6 / 2, F = this.F(P.e1a, P.e1b, P.e1r), A = [-x - 2, 0, 0], B = [x - 2, 0, 0], l = this.len(F), s = Math.sign(F);
+      this.ball(A, P.e1a); this.ball(B, P.e1b);
+      if (F) { arrow(vadd(A, [-s * .7, 0, 0]), [-s * l, 0, 0], .1, GRN, .6); arrow(vadd(B, [s * .7, 0, 0]), [s * l, 0, 0], .1, GRN, .6); label('F', vadd(A, [-s * (.9 + l), .7, 0]), .6, cF); label('F', vadd(B, [s * (.9 + l), .7, 0]), .6, cF); }
+      tubes.add(vadd(A, [0, -1.5, 0]), vadd(B, [0, -1.5, 0]), .025, YEL, .6); label('r = ' + cm_(1)(P.e1r), [-2, -2, 0], .5, cY);
+      label('q₁ = ' + nC(P.e1a), vadd(A, [0, 1.3, 0]), .5, P.e1a > 0 ? cPOS : cNEG); label('q₂ = ' + nC(P.e1b), vadd(B, [0, 1.3, 0]), .5, P.e1b > 0 ? cPOS : cNEG);
+      const k = Math.abs(this.F(P.e1a, P.e1b, 1)) * 1e6, a = ax_(k / 25 || 1);
+      this.bd.chart([P.e1a, P.e1b, P.e1e, P.e1r].join(), {x: [0, 20], xt: [0, 5, 10, 15, 20], ...a, xl: 'r, ' + T2('cm', 'см'), yl: '|F|, ' + T2('µN', 'мкН'), leg: [['F ~ 1/r²', cF]], cur: [[r => r < .5 ? 1e9 : k / r / r, cF]], dots: [[P.e1r, k / P.e1r ** 2, '#fff']]});
+      board(this.bd, [6.4, 4.3, -1.5], 7.6, -.12);
+    } else if (P.e1m === 1) {
+      const A = [-4.5, -2, 0], B = [4.5, -2, 0], C = [0, P.e1h - 2, 0], m = this.m3(), u = v => vsc(nrm(v), this.len(vlen(v)));
+      for (const [p, q, t] of [[A, P.e1a, 'q₁'], [B, P.e1b, 'q₂'], [C, 10, 'q₃']]) { chg(p, q, .5); label(t + ' = ' + nC(q), vadd(p, [0, -1, 0]), .5, q > 0 ? cPOS : cNEG); }
+      tubes.add(A, C, .02, WHT, .3); tubes.add(B, C, .02, WHT, .3);
+      const a = u(m.f1), b = u(m.f2), s = vadd(a, b);
+      arrow(C, a, .07, EF, .6); arrow(C, b, .07, EF, .6); arrow(C, s, .12, GRN, .7);
+      tubes.add(vadd(C, a), vadd(C, s), .018, WHT, .5); tubes.add(vadd(C, b), vadd(C, s), .018, WHT, .5);
+      if (vlen(a) > .3) label('F₁', vadd(vadd(C, a), nrm(a), .5), .5, cEF); if (vlen(b) > .3) label('F₂', vadd(vadd(C, b), nrm(b), .5), .5, cEF); if (vlen(s) > .3) label('F', vadd(vadd(C, s), nrm(s), .6), .62, cF);
+    } else {
+      const n = P.e1n, u1 = [3.2, 1.4, .95][n - 1], r = u1 * n * n, a = simT * 5 / n ** 3, p = [r * Math.cos(a), 0, r * Math.sin(a)];
+      spheres.add(0, 0, 0, .24, ...POS, .5); glows.add(0, 0, 0, 1.3, ...POS, .7); electron(p, .16, .9);
+      for (let i = 0; i < 72; i++) { const u = i / 72 * TAU, v = (i + .6) / 72 * TAU; tubes.add([r * Math.cos(u), 0, r * Math.sin(u)], [r * Math.cos(v), 0, r * Math.sin(v)], .018, NEG, .5); }
+      for (let i = 1; i < 26; i++) { const u = a - i * .05, q = 1 - i / 26; glows.add(r * Math.cos(u), 0, r * Math.sin(u), .3, .35, .65, 1, .5 * q); }
+      arrow(vsc(p, 1 - .2 / r), vsc(p, -Math.min(.6, 1.2 / r)), .06, GRN, .7); arrow(p, [-Math.sin(a) * 1.6 / n, 0, Math.cos(a) * 1.6 / n], .05, YEL, .6);
+      label('p⁺', [0, -.62, 0], .5, cPOS); label('e⁻', vadd(p, [0, .5, 0]), .5, cNEG); label('r = ' + fmt(52.9 * n * n) + T2(' pm', ' пм'), [0, 2.6 + n * .4, 0], .6, cY);
+      const L = 100 / 52.9 * u1, y = -2.9, x = 5; tubes.add([x - L / 2, y, 0], [x + L / 2, y, 0], .03, WHT, .7); for (const s of [-1, 1]) tubes.add([x + s * L / 2, y - .15, 0], [x + s * L / 2, y + .15, 0], .03, WHT, .7); label('100 ' + T2('pm', 'пм'), [x, y - .55, 0], .45, cGR); // masshtab har orbita uchun o'ziga xos
+    }
+  },
+  at() { const r = 52.9e-12 * P.e1n ** 2; return {r, F: kE * qE * qE / r / r, v: 2.188e6 / P.e1n}; },
+  hud() {
+    if (P.e1m === 0) { const F = this.F(P.e1a, P.e1b, P.e1r); return ['F = ' + si(Math.abs(F), uN_), !F ? T2('kuch yoʻq', 'силы нет') : F > 0 ? T2('itarishadi', 'отталкиваются') : T2('tortishadi', 'притягиваются')]; }
+    if (P.e1m === 1) { const m = this.m3(); return ['F = ' + si(vlen(m.f), uN_), 'F₁ = ' + si(vlen(m.f1), uN_) + ', F₂ = ' + si(vlen(m.f2), uN_)]; }
+    return ['F = ' + sci(this.at().F, 1) + T2(' N', ' Н'), T2('F(el)/F(grav) = 2·10³⁹', 'F(эл)/F(грав) = 2·10³⁹')];
+  },
+  cap() {
+    const nums = [[T2('Formula', 'Формула'), 'F = k·|q₁q₂| / (εr²)'], ['k', '9·10⁹ ' + T2('N·m²/C²', 'Н·м²/Кл²')], ['ε', fmt(this.eps[P.e1e])]];
+    if (P.e1m === 0) return {q: T2('Savol: masofani 2 marta qisqartirsak, kuch necha marta ortadi?', 'Вопрос: во сколько раз вырастет сила, если расстояние уменьшить вдвое?'),
+      a: T2('4 marta: kuch masofaning kvadratiga teskari proporsional. Bir xil ishorali zaryadlar itarishadi, har xil ishoralilar tortishadi, ikkala kuch doim teng va qarama-qarshi. Suvda kuch 81 marta kichik: suv molekulalari zaryadni oʻrab, uning taʼsirini susaytiradi. Osh tuzi suvda shuning uchun eriydi.', 'В 4 раза: сила обратно пропорциональна квадрату расстояния. Одноимённые заряды отталкиваются, разноимённые притягиваются, силы всегда равны и противоположны. В воде сила в 81 раз меньше: молекулы воды окружают заряд и ослабляют его действие. Поэтому соль растворяется в воде.'),
+      nums: [...nums, [T2('Ortiqcha elektronlar soni', 'Число избыточных электронов'), 'N = |q₁|/e = ' + sci(Math.abs(P.e1a) * 1e-9 / qE, 1)], [T2('Eslatma', 'Примечание'), T2('sharcha radiusi 1 cm. Juda yaqin masofada zaryadlar shar sirtida qayta taqsimlanadi, formula taxminiy boʻlib qoladi. Kuch strelkasi 4,6 birlikdan uzaymaydi.', 'радиус шарика 1 см. На очень малых расстояниях заряды перераспределяются по поверхности, формула становится приближённой. Длина стрелки силы ограничена.')]]};
+    if (P.e1m === 1) return {q: T2('Savol: uchinchi zaryadga ikkita kuch taʼsir qiladi. Natija qayoqqa yoʻnaladi?', 'Вопрос: на третий заряд действуют две силы. Куда направлена результирующая?'),
+      a: T2('Har bir zaryad boshqasi yoʻqdek taʼsir qiladi, kuchlar esa vektor sifatida qoʻshiladi (superpozitsiya). q₁ va q₂ bir xil boʻlsa, gorizontal qismlar yoʻqoladi va kuch tik yuqoriga; har xil ishorali boʻlsa, vertikal qismlar yoʻqolib, kuch gorizontal boʻladi. h = 0 da bir xil zaryadlar orasida muvozanat.', 'Каждый заряд действует так, будто другого нет, а силы складываются как векторы (суперпозиция). Если q₁ = q₂, горизонтальные части сокращаются и сила вертикальна; при разных знаках сокращаются вертикальные части и сила горизонтальна. При h = 0 между одинаковыми зарядами — равновесие.'),
+      nums: [...nums, ['F = F₁ + F₂', T2('vektor yigʻindi', 'векторная сумма')], [T2('q₁ va q₂ orasi', 'Между q₁ и q₂'), cm_(0)(9)], ['q₃', nC(10)]]};
+    const a = this.at(); return {q: T2('Savol: elektronni yadro yonida nima ushlab turadi?', 'Вопрос: что удерживает электрон у ядра?'),
+      a: T2('Kulon kuchi. U elektronga markazga intilma tezlanish beradi. Elektron va proton orasidagi gravitatsiya 10³⁹ marta zaif, shuning uchun atomda u umuman sezilmaydi. Orbita uzoqlashsa (n ortsa), kuch n⁴ marta kamayadi.', 'Кулоновская сила. Она создаёт центростремительное ускорение электрона. Гравитация между электроном и протоном в 10³⁹ раз слабее, в атоме она незаметна. С ростом n сила убывает в n⁴ раз.'),
+      nums: [['F = ke²/r²', sci(a.F, 2) + T2(' N', ' Н')], ['r', fmt(a.r * 1e12, 1) + T2(' pm', ' пм')], ['v = √(ke²/mr)', sci(a.v, 2) + T2(' m/s', ' м/с')], ['e', '1,60·10⁻¹⁹ ' + T2('C', 'Кл')], [T2('Eslatma', 'Примечание'), T2('Bor modeli. Haqiqatda elektronning aniq orbitasi yoʻq, u ehtimollik buluti shaklida.', 'модель Бора. На самом деле у электрона нет точной орбиты, это облако вероятности.')]]};
+  }
+}), 'view', {get: () => [{yaw: .22, pitch: -.12, d: 10.2, tgt: [.6, .7, 0]}, {yaw: .15, pitch: -.1, d: 9.6, tgt: [-.8, .6, 0]}, {yaw: .4, pitch: -.5, d: 8.4, tgt: [0, -.4, 0]}][P.e1m]}));
+
+scene('el2', 'el', 2, ['Elektr maydon kuchlanganligini hisoblash', 'Расчёт напряжённости электрического поля'], eS({
+  w: 21, view: {yaw: .35, pitch: -.2, d: 10.6, tgt: [.8, .9, 0]},
+  groups: [{id: 'e2m', def: 1, opts: [['Nuqtaviy', 'Точечный'], ['Dipol', 'Диполь'], ['Ikki musbat', 'Два плюса'], ['Halqa', 'Кольцо']]}],
+  ctrls: [['e2x', ['Nuqta x', 'Точка x'], -8, 8, .1, cm_(1), 0], ['e2y', ['Nuqta y', 'Точка y'], 0, 6, .1, cm_(1), 3], ['e2q', ['Zaryad q', 'Заряд q'], -20, 20, 1, nC, 10]],
+  K: 89875.5, // nC/sm² -> V/m
+  Q() { const q = P.e2q || 1e-6, m = P.e2m; return memoE(this, 'Q', m + '|' + q, () => m === 0 ? [{p: [0, 0, 0], q}] : m === 1 ? [{p: [-3, 0, 0], q}, {p: [3, 0, 0], q: -q}] : m === 2 ? [{p: [-3, 0, 0], q}, {p: [3, 0, 0], q}] : Array.from({length: 40}, (_, i) => ({p: [0, 3 * Math.cos(i * TAU / 40), 3 * Math.sin(i * TAU / 40)], q: q / 40}))); },
+  lines() {
+    const s = Math.sign(P.e2q || 1), m = P.e2m;
+    return memoE(this, 'L', m + '|' + s, () => {
+      if (m < 3) return eLines(this.Q().map(o => ({...o, q: Math.sign(o.q)})), {n: m === 0 ? 30 : 20});
+      const out = [], Q = this.Q().map(o => ({...o, q: 1}));
+      for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) { const a = i * TAU / 9, b = (j + .5) * TAU / 4, e = [0, Math.cos(a), Math.sin(a)], L = trace(p => Ef(Q, p), vadd(vsc(e, 3 + .4 * Math.cos(b)), [.4 * Math.sin(b), 0, 0]), {n: 60}); if (s < 0) L.reverse(); out.push(L); }
+      return out;
+    });
+  },
+  pt: () => [P.e2x, P.e2y, 0],
+  E(p) { return vsc(Ef(this.Q(), p), this.K); },
+  init() { this.bd = this.bd || new Board(); },
+  draw() {
+    const m = P.e2m, q = P.e2q, Q = this.Q(), p = this.pt(), E = this.E(p), u = v => vsc(nrm(v), Math.min(4.2, vlen(v) / 36e3 * 2.2));
+    if (q) this.lines().forEach((L, i) => flow(L, vsc(EF, .8), {k: i, r: .016, g: .35}));
+    if (m < 3) Q.forEach((o, i) => { chg(o.p, q ? o.q : 0, .5); });
+    else for (let i = 0; i < 40; i++) { const a = i * TAU / 40, b = a + TAU / 40, e = t => [0, 3 * Math.cos(t), 3 * Math.sin(t)]; tubes.add(e(a), e(b), .09, STL, .2); if (q && i % 2 === 0) dotq(e(a), q, .15); }
+    spheres.add(p[0], p[1], p[2], .17, ...YEL, .9);
+    if (m === 1 || m === 2) Q.forEach((o, i) => { const e = u(vsc(Ef([o], p), this.K)); arrow(p, e, .05, i ? NEG : POS, .7); if (vlen(e) > .5) label(i ? 'E₂' : 'E₁', vadd(vadd(p, e), nrm(e), .45), .48, i ? cNEG : cPOS); });
+    const e = u(E); arrow(p, e, .1, YEL, .8); if (vlen(e) > .3) label('E', vadd(vadd(p, e), nrm(e), .5), .62, cY);
+    const f = x => vlen(this.E([x, p[1], 0])) / 1000, top = memoE(this, 'top', [m, q, p[1]].join(), () => { let v = 0; for (let x = -8; x <= 8; x += .25) v = Math.max(v, f(x)); return Math.min(v, 200); });
+    this.bd.chart([m, q, p[0], p[1]].join(), {x: [-8, 8], xt: [-8, -4, 0, 4, 8], ...ax_(top || 1), xl: 'x, ' + T2('cm', 'см'), yl: 'E, ' + T2('kV/m', 'кВ/м'), leg: [['y = ' + cm_(1)(p[1]), cY]], cur: [[f, cEF]], dots: [[p[0], f(p[0]), '#fff']]});
+    board(this.bd, [7.9, 4.3, -2], 7.4, -.2);
+  },
+  hud() { const E = this.E(this.pt()), l = vlen(E), z = v => si(Math.abs(v) < l * 1e-4 ? 0 : v, uVm); return ['E = ' + si(l, uVm), 'Eₓ = ' + z(E[0]) + ',  Eᵧ = ' + z(E[1])]; },
+  cap() {
+    const m = P.e2m, F = vlen(this.E(this.pt())) * 1e-9, N = [[T2('Sinov zaryadiga kuch', 'Сила на пробный заряд'), 'F = q₀E = ' + si(F, uN_) + T2(' (q₀ = 1 nC)', ' (q₀ = 1 нКл)')], [T2('Eslatma', 'Примечание'), T2('zaryadning oʻziga 0,3 cm dan yaqin nuqtada E shu chegaradagi qiymatda ushlab turiladi. Strelka uzunligi cheklangan.', 'ближе 0,3 см к заряду E удерживается на этом предельном значении. Длина стрелки ограничена.')]];
+    if (m === 0) return {q: T2('Savol: kuchlanganlik chiziqlari qayerda zichroq va nega?', 'Вопрос: где линии напряжённости гуще и почему?'), a: T2('Zaryad yaqinida. Chiziqlar soni oʻzgarmaydi, lekin sfera yuzi r² marta ortadi, shuning uchun zichlik ham, E ham 1/r² boʻyicha kamayadi. Musbat zaryaddan chiziqlar chiqadi, manfiyga kiradi.', 'Около заряда. Число линий не меняется, а площадь сферы растёт как r², поэтому и густота, и E убывают как 1/r². Из положительного заряда линии выходят, в отрицательный входят.'), nums: [[T2('Formula', 'Формула'), 'E = k|q|/r²'], ...N]};
+    if (m === 1) return {q: T2('Savol: dipolning oʻrta tekisligida E qayoqqa yoʻnalgan?', 'Вопрос: куда направлено E в средней плоскости диполя?'), a: T2('Musbatdan manfiy zaryad tomonga, dipol oʻqiga parallel. E₁ va E₂ ning vertikal qismlari yoʻqoladi, gorizontallari qoʻshiladi. Uzoqda dipol maydoni 1/r³ boʻyicha, yaʼni bitta zaryadnikidan tezroq kamayadi. Suv molekulasi ham shunday dipol.', 'От плюса к минусу, параллельно оси диполя. Вертикальные части E₁ и E₂ сокращаются, горизонтальные складываются. Вдали поле диполя убывает как 1/r³, быстрее, чем у одного заряда. Молекула воды — такой же диполь.'), nums: [['E = E₁ + E₂', T2('vektor yigʻindi', 'векторная сумма')], [T2('Oʻrta tekislikda', 'В средней плоскости'), 'E = kql/(l²/4 + y²)^{3/2}'.replace('^{3/2}', '³ᐟ²')], [T2('Yelka l', 'Плечо l'), cm_(0)(6)], ...N]};
+    if (m === 2) return {q: T2('Savol: qayerda maydon nolga teng? Nuqtani oʻsha joyga olib boring.', 'Вопрос: где поле равно нулю? Передвиньте туда точку.'), a: T2('Zaryadlarning qoq oʻrtasida (x = 0, y = 0): E₁ va E₂ teng va qarama-qarshi. Chiziqlar bir-birini itargandek egiladi va hech qachon kesishmaydi, chunki har nuqtada E ning bitta yoʻnalishi bor.', 'Ровно посередине (x = 0, y = 0): E₁ и E₂ равны и противоположны. Линии изгибаются, словно отталкиваясь, и никогда не пересекаются: в каждой точке у E одно направление.'), nums: [['E = E₁ + E₂', T2('vektor yigʻindi', 'векторная сумма')], [T2('Zaryadlar orasi', 'Между зарядами'), cm_(0)(6)], ...N]};
+    return {q: T2('Savol: halqa markazida maydon nechaga teng? Oʻqda qayerda eng katta?', 'Вопрос: чему равно поле в центре кольца? Где на оси оно максимально?'), a: T2('Markazda nol: qarama-qarshi boʻlaklar bir-birini yoʻqotadi. Oʻq boʻylab (y = 0) maydon avval ortadi, x = R/√2 da eng katta boʻladi, keyin kamayadi. Uzoqda halqa nuqtaviy zaryadga oʻxshaydi.', 'В центре ноль: противоположные участки компенсируют друг друга. Вдоль оси (y = 0) поле сначала растёт, достигает максимума при x = R/√2, затем убывает. Вдали кольцо похоже на точечный заряд.'), nums: [[T2('Oʻqda', 'На оси'), 'E = kqx/(R² + x²)³ᐟ²'], ['R', cm_(0)(3)], ['x = R/√2', cm_(1)(2.1)], ...N]};
+  }
+}));
+
+scene('el3', 'el', 3, ['Gauss teoremasi', 'Теорема Гаусса'], eS({
+  w: 21, get view() { return P.e3m ? {yaw: .4, pitch: -.2, d: 10.4, tgt: [1.6, .5, 0]} : {yaw: .35, pitch: -.18, d: 10.4, tgt: [0, -.2, 0]}; },
+  groups: [{id: 'e3m', opts: [['Yopiq sirt', 'Замкнутая поверхность'], ['Metall shar', 'Металлический шар'], ['Hajmiy zaryad', 'Объёмный заряд'], ['Ip', 'Нить']]}],
+  ctrls: [['e3d', ['Zaryad oʻrni d', 'Положение заряда d'], -8, 8, .1, cm_(1), 0, () => P.e3m === 0], ['e3r', ['Sirt radiusi r', 'Радиус поверхности r'], .5, 6, .1, cm_(1), 4, () => P.e3m > 0], ['e3R', ['Sfera radiusi', 'Радиус сферы'], 2, 5, .1, cm_(1), 3.5, () => P.e3m === 0], ['e3q', ['Zaryad q', 'Заряд q'], 1, 20, 1, nC, 10]],
+  R0: 3,
+  init() { this.bd = this.bd || new Board(); },
+  // Har bir to'g'ri chiziqning sfera bilan kesishishi: +1 chiqish, −1 kirish
+  cr() { const d = P.e3d, R = P.e3R; return memoE(this, 'c', d + '|' + R, () => { let o = 0, n = 0; const L = fib(44).map(u => { const b = u[0] * d, D = b * b - d * d + R * R, h = []; if (D > 0) for (const [t, s] of [[-b - Math.sqrt(D), -1], [-b + Math.sqrt(D), 1]]) if (t > 0) { h.push([vadd([d, 0, 0], u, t), s]); s > 0 ? o++ : n++; } return {u, h}; }); return {L, o, n}; }); },
+  E(r) { const q = P.e3q * 1e-9, R = this.R0; if (P.e3m === 3) return q / .1 / (TAU * eps0 * r * .01); return (P.e3m === 1 ? r < R ? 0 : 1 / r / r : r < R ? r / R ** 3 : 1 / r / r) * kE * q / 1e-4; },
+  qin() { const r = P.e3r, R = this.R0; return P.e3q * (P.e3m === 3 ? 1 : r >= R ? 1 : P.e3m === 1 ? 0 : (r / R) ** 3); },
+  draw() {
+    const m = P.e3m;
+    if (m === 0) {
+      const {L, o, n} = this.cr(), C = [P.e3d, 0, 0], R = P.e3R; chg(C, 1, .45);
+      L.forEach(({u, h}, i) => { flow(straight(vadd(C, u, .5), vadd(C, u, 7.5)), vsc(EF, .85), {r: .018, ar: .92, k: i, g: .4}); for (const [p, s] of h) { const c = s > 0 ? GRN : RED; spheres.add(p[0], p[1], p[2], .13, ...c, .9); glows.add(p[0], p[1], p[2], .5, ...c, .7); } });
+      glas(G.ball(), xf([0, 0, 0], R), [.45, .75, 1, .12]);
+      label(T2('chiqdi: ', 'вышло: ') + o, [-5.6, 3.6, 0], .65, cF); label(T2('kirdi: ', 'вошло: ') + n, [5.6, 3.6, 0], .65, '#ff8a78');
+      return;
+    }
+    const r = P.e3r, R = this.R0, E = this.E(r), l = E ? clamp(E / 6e4 * (m === 3 ? .25 : 1) * 1.2, .25, 3) : 0;
+    if (m === 3) {
+      tubes.add([-7, 0, 0], [7, 0, 0], .07, STL, .2); for (let i = 0; i < 15; i++) dotq([-6.6 + i * .94, .1, 0], 1, .13);
+      glas(G.cyl(), xf([0, 0, 0], [3, r, r]), [.45, .75, 1, .13]);
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 8; j++) { const a = j * TAU / 8 + i * .3, e = [0, Math.cos(a), Math.sin(a)], x = [-2.4 + i * 1.2, 0, 0]; arrow(vadd(x, e, r), vsc(e, l), .05, EF, .6); tubes.add(vadd(x, e, .15), vadd(x, e, r), .012, EF, .3); }
+    } else {
+      if (m === 1) { glas(G.ball(), xf([0, 0, 0], R), [.75, .8, .88, .3]); for (const d of fib(Math.round(20 + P.e3q * 3))) dotq(vsc(d, R), 1, .11); }
+      else { glas(G.ball(), xf([0, 0, 0], R), [1, .55, .45, .16]); const n = Math.round(30 + P.e3q * 5); for (let i = 0; i < n; i++) dotq(vsc(fib(n)[(i * 37) % n], R * .97 * Math.cbrt((i + .5) / n)), 1, .1); }
+      glas(G.ball(), xf([0, 0, 0], r), [.4, .8, 1, .16]);
+      for (let i = 0; i < 48; i++) { const a = i / 48 * TAU, b = (i + 1) / 48 * TAU; tubes.add([r * Math.cos(a), r * Math.sin(a), 0], [r * Math.cos(b), r * Math.sin(b), 0], .03, CLD, .6); tubes.add([r * Math.cos(a), 0, r * Math.sin(a)], [r * Math.cos(b), 0, r * Math.sin(b)], .03, CLD, .6); }
+      if (l) for (const d of fib(34)) arrow(vsc(d, r), vsc(d, l), .05, EF, .6); else label('E = 0', [0, 0, 0], .8, cY);
+    }
+    label('r', [0, r + .5, 0], .6, '#8fbcff');
+    const f = x => this.E(Math.max(x, .15)) / 1000;
+    this.bd.chart([m, P.e3q, r].join(), {x: [0, 6], xt: [0, 1, 2, 3, 4, 5, 6], ...ax_(m === 3 ? f(1) : f(3.01) * 1.05), xl: 'r, ' + T2('cm', 'см'), yl: 'E, ' + T2('kV/m', 'кВ/м'), leg: m === 3 ? [['E ~ 1/r', cEF]] : [['R = ' + cm_(0)(3), cGR]], cur: [[f, cEF]], dots: [[r, f(r), '#fff']]});
+    board(this.bd, [8.5, 3.4, -1.5], 7.4, -.25);
+  },
+  hud() {
+    if (P.e3m === 0) { const {o, n} = this.cr(); return [T2('oqim ~ ', 'поток ~ ') + (o - n), o - n ? 'Φ = q/ε₀ = ' + si(P.e3q * 1e-9 / eps0, ['V·m', 'В·м']) : T2('zaryad tashqarida: Φ = 0', 'заряд снаружи: Φ = 0')]; }
+    return ['E = ' + si(this.E(P.e3r), uVm), P.e3m === 3 ? 'λ = ' + fmt(P.e3q * 10) + T2(' nC/m', ' нКл/м') : T2('sirt ichidagi zaryad ', 'заряд внутри ') + fmt(this.qin(), 1) + T2(' nC', ' нКл')];
+  },
+  cap() {
+    const G0 = [T2('Gauss teoremasi', 'Теорема Гаусса'), '∮E·dS = q_ich/ε₀'.replace('q_ich', T2('q(ichki)', 'q(внутр)'))];
+    if (P.e3m === 0) return {q: T2('Savol: zaryadni sfera ichida suring. Sirtdan chiqqan chiziqlar soni oʻzgaradimi? Tashqariga olib chiqing-chi.', 'Вопрос: двигайте заряд внутри сферы. Меняется ли число выходящих линий? А если вынести заряд наружу?'), a: T2('Zaryad ichkarida boʻlsa, qayerda turganidan qatʼi nazar har bir chiziq sirtni bir marta teshib chiqadi: oqim faqat q ga bogʻliq. Tashqarida boʻlsa, sirtga kirgan har bir chiziq undan chiqib ketadi, toʻliq oqim nolga teng. Gauss teoremasining maʼnosi shu.', 'Если заряд внутри, то где бы он ни был, каждая линия пересекает поверхность один раз: поток зависит только от q. Если заряд снаружи, каждая вошедшая линия выходит, и полный поток равен нулю. В этом смысл теоремы Гаусса.'), nums: [G0, [T2('Chiziqlar', 'Линии'), T2('zaryaddan 44 ta chiziq chiqadi, yashil — chiqish, qizil — kirish', 'из заряда выходит 44 линии, зелёные — выход, красные — вход')]]};
+    if (P.e3m === 1) return {q: T2('Savol: metall shar ichida maydon nechaga teng?', 'Вопрос: чему равно поле внутри металлического шара?'), a: T2('Nolga. Erkin zaryadlar bir-birini itarib, sirtga chiqib ketadi, ichki Gauss sirti ichida zaryad qolmaydi. Tashqarida shar xuddi markazdagi nuqtaviy zaryaddek. Metall qafas (Faradey qafasi) shuning uchun himoya qiladi.', 'Нулю. Свободные заряды отталкиваются и уходят на поверхность, внутри гауссовой сферы заряда нет. Снаружи шар действует как точечный заряд в центре. Поэтому металлическая клетка (клетка Фарадея) защищает от поля.'), nums: [G0, ['r < R', 'E = 0'], ['r > R', 'E = kq/r²'], ['σ = q/(4πR²)', si(P.e3q * 1e-9 / (2 * TAU * 9e-4), ['C/m²', 'Кл/м²'])]]};
+    if (P.e3m === 2) return {q: T2('Savol: zaryad butun hajmga tekis taqsimlangan. Markazga borgan sari E nega kamayadi?', 'Вопрос: заряд равномерно распределён по объёму. Почему E убывает к центру?'), a: T2('Gauss sirti ichida faqat r³ ga mutanosib zaryad qoladi, yuza esa r² ga mutanosib, shuning uchun E ~ r. Sirtda maydon eng katta, tashqarida 1/r². Atom yadrosi maydoni ham taxminan shunday.', 'Внутри гауссовой сферы остаётся заряд ~ r³, а площадь ~ r², поэтому E ~ r. На поверхности поле максимально, снаружи ~ 1/r². Примерно так устроено и поле атомного ядра.'), nums: [G0, ['r < R', 'E = kqr/R³'], ['r > R', 'E = kq/r²'], [T2('Ichki zaryad', 'Внутренний заряд'), "q·(r/R)³ = " + fmt(this.qin(), 2) + T2(' nC', ' нКл')]]};
+    return {q: T2('Savol: uzun ipning maydoni nega 1/r² emas, 1/r boʻyicha kamayadi?', 'Вопрос: почему поле длинной нити убывает как 1/r, а не 1/r²?'), a: T2('Gauss sirti — silindr. Chiziqlar faqat yon sirtidan chiqadi, uning yuzi 2πrl, yaʼni r ga mutanosib. Silindr uzunligi l hisobda qisqarib ketadi: E = λ/(2πε₀r).', 'Гауссова поверхность — цилиндр. Линии выходят только через боковую поверхность площадью 2πrl, она пропорциональна r. Длина l сокращается: E = λ/(2πε₀r).'), nums: [G0, ['E·2πrl = λl/ε₀', 'E = λ/(2πε₀r)'], ['λ', fmt(P.e3q * 10) + T2(' nC/m', ' нКл/м')]]};
+  }
+}));
+
+scene('el4', 'el', 4, ['Elektr potensiali', 'Электрический потенциал'], eS({
+  w: 20, view: {yaw: .5, pitch: -.52, d: 11.6, tgt: [.2, -1.5, 0]},
+  groups: [{id: 'e4m', def: 1, opts: [['Bitta zaryad', 'Один заряд'], ['Dipol', 'Диполь'], ['Ikki musbat', 'Два плюса']]}],
+  ctrls: [['e4x', ['Nuqta x', 'Точка x'], -8, 8, .1, cm_(1), 0], ['e4z', ['Nuqta z', 'Точка z'], -5, 5, .1, cm_(1), 2.5], ['e4q', ['Zaryad q', 'Заряд q'], -12, 12, 1, nC, 10]],
+  Q() { const q = P.e4q; return [[{p: [0, 0, 0], q, r: 1}], [{p: [-3.5, 0, 0], q, r: 1}, {p: [3.5, 0, 0], q: -q, r: 1}], [{p: [-3.5, 0, 0], q, r: 1}, {p: [3.5, 0, 0], q, r: 1}]][P.e4m]; },
+  phi(x, z) { return 898.755 * Ph(this.Q(), [x, 0, z]); },
+  init() { this.sf = this.sf || new Surf(200, 130); this.r = null; this.reset(); },
+  reset() { this.b = null; },
+  onParam() { this.reset(); },
+  y: v => v / 2600,
+  // Musbat sinov zaryadi relyefdan pastga sirpanadi
+  step(dt) {
+    if (!this.b) this.b = {x: P.e4x, z: P.e4z, w: 1.2, tr: []};
+    const b = this.b; if ((b.w -= dt) > 0) return;
+    const E = Ef(this.Q(), [b.x, 0, b.z]), l = Math.hypot(E[0], E[2]);
+    if (l < .004 || Math.abs(b.x) > 8 || Math.abs(b.z) > 5 || this.Q().some(o => o.q < 0 && dst(o.p, [b.x, 0, b.z]) < 1.05)) { if (b.w < -9 || b.tr.length > 5) { if ((b.e = (b.e || 0) + dt) > 1.2) this.b = null; } return; }
+    const v = 2.2 * dt / l; b.x += E[0] * v; b.z += E[2] * v; b.tr.push([b.x, b.z]); if (b.tr.length > 260) b.tr.shift();
+  },
+  draw() {
+    const q = P.e4q, f = (x, z) => this.y(this.phi(x, z));
+    surf(this.sf.build([P.e4m, q].join(), (u, v) => { const x = u * 18 - 9, z = v * 11.6 - 5.8, p = this.phi(x, z); return [x, this.y(p), z, p / 9000]; }), 18);
+    for (const o of this.Q()) label(o.q > 0 ? '+' : o.q < 0 ? '−' : '0', [o.p[0], f(o.p[0], 0) + (o.q >= 0 ? .55 : -.5), 0], .8, o.q > 0 ? cPOS : cNEG);
+    const x = P.e4x, z = P.e4z, y = f(x, z), E = vsc(Ef(this.Q(), [x, 0, z]), 89875.5), l = vlen(E), b = this.b;
+    tubes.add([x, y, z], [x, y + 1.3, z], .03, YEL, .8); label('φ = ' + si(this.phi(x, z), uV), [x, y + 1.8, z], .6, cY);
+    if (l > 200) { const d = nrm(E), k = clamp(l / 3e4 * 1.4, .7, 3), h = (f(x + d[0] * .3, z + d[2] * .3) - y) / .3; arrow([x, y + .15, z], vsc([d[0], h, d[2]], k / Math.hypot(1, h)), .07, EF, .7); }
+    if (b) { for (let i = 1; i < b.tr.length; i++) { const [a, c] = b.tr[i], [d, e] = b.tr[i - 1]; tubes.add([d, f(d, e) + .06, e], [a, f(a, c) + .06, c], .03, YEL, .7); } const h = f(b.x, b.z) + .25; spheres.add(b.x, h, b.z, .24, 1, .8, .35, .5); glows.add(b.x, h, b.z, 1, 1, .8, .3, .6); }
+  },
+  hud() { const E = Ef(this.Q(), [P.e4x, 0, P.e4z]); return ['φ = ' + si(this.phi(P.e4x, P.e4z), uV), 'E = ' + si(vlen(E) * 89875.5, uVm)]; },
+  cap() {
+    const m = P.e4m, p = this.phi(P.e4x, P.e4z);
+    return {q: [T2('Savol: relyefning balandligi va qiyaligi nimani bildiradi?', 'Вопрос: что означают высота и крутизна рельефа?'), T2('Savol: dipolda φ = 0 boʻlgan joyda maydon ham nolmi?', 'Вопрос: у диполя там, где φ = 0, поле тоже равно нулю?'), T2('Savol: ikki musbat zaryad oʻrtasida φ va E nechaga teng?', 'Вопрос: чему равны φ и E посередине между двумя плюсами?')][m],
+      a: [T2('Balandlik — potensial φ, qiyalik — kuchlanganlik E. Musbat zaryad tepa hosil qiladi, manfiy — chuqurlik. Musbat sinov zaryadi tepadan pastga dumalaydi: maydon doim potensial kamayadigan tomonga yoʻnalgan. Och chiziqlar — ekvipotensial chiziqlar, ular boʻylab yurganda ish bajarilmaydi.', 'Высота — это потенциал φ, крутизна — напряжённость E. Положительный заряд создаёт холм, отрицательный — яму. Положительный пробный заряд скатывается вниз: поле всегда направлено в сторону убывания потенциала. Светлые линии — эквипотенциали, вдоль них работа не совершается.'),
+        T2('Yoʻq. Oʻrta chiziqda tepa bilan chuqurlik tenglashadi, φ = 0, lekin qiyalik bor, demak E ≠ 0. Potensialning nol boʻlishi maydon yoʻqligini bildirmaydi: E potensialning oʻzgarishiga bogʻliq.', 'Нет. На средней линии холм и яма уравниваются, φ = 0, но склон есть, значит E ≠ 0. Нулевой потенциал не означает отсутствие поля: E определяется изменением потенциала.'),
+        T2('φ nolga teng emas: ikkala zaryadning potensiali qoʻshiladi (skalyar). E esa nol, chunki u yerda relyef gorizontal — egar nuqtasi. Zaryad u yerda muvozanatda, lekin muvozanat turgʻun emas.', 'φ не равен нулю: потенциалы двух зарядов складываются (скаляры). А E равно нулю, потому что рельеф там горизонтален — седловая точка. Заряд там в равновесии, но неустойчивом.')][m],
+      nums: [[T2('Formulalar', 'Формулы'), 'φ = Σ kqᵢ/rᵢ,  E = −Δφ/Δl'], [T2('Cheksizlikka koʻchirish ishi', 'Работа переноса в бесконечность'), 'A = q₀φ = ' + si(p * 1e-9, uJ) + T2(' (q₀ = 1 nC)', ' (q₀ = 1 нКл)')], [T2('Ekvipotensial qadam', 'Шаг эквипотенциалей'), volt(500)], [T2('Eslatma', 'Примечание'), T2('zaryadlar 1 cm radiusli metall sharlarda: shar sirti va ichi ekvipotensial. Sariq shar ishqalanishli sirpanishni koʻrsatadi.', 'заряды на металлических шарах радиусом 1 см: поверхность и объём шара эквипотенциальны. Жёлтый шарик скользит с трением.')]]};
+  }
+}));
+
+scene('el5', 'el', 5, ['Potensial energiya', 'Потенциальная энергия'], eS({
+  w: 21, get view() { return P.e5m ? {yaw: .3, pitch: -.18, d: 10, tgt: [1.2, .3, 0]} : {yaw: .25, pitch: -.35, d: 10.4, tgt: [1, .2, 0]}; },
+  groups: [{id: 'e5m', opts: [['Yadroga yaqinlashish', 'Сближение с ядром'], ['Tezlatuvchi maydon', 'Ускоряющее поле']]}, {id: 'e5p', on: () => P.e5m === 1, opts: [['Elektron', 'Электрон'], ['Proton', 'Протон']]}],
+  ctrls: [['e5K', ['α-zarra energiyasi', 'Энергия α-частицы'], 3, 9, .1, un('MeV', 'МэВ', 1), 5, () => P.e5m === 0], ['e5b', ['Nishon masofasi b', 'Прицельное расстояние b'], 0, 60, 1, un('fm', 'фм'), 10, () => P.e5m === 0], ['e5U', ['Kuchlanish U', 'Напряжение U'], 100, 10000, 100, v => si(v, uV), 5000, () => P.e5m === 1]],
+  A: 227.5, U: 15, M: .625, // MeV·fm; 1 birlik = 15 fm
+  init() { this.reset(); },
+  reset() { const y = P.e5b / this.U, x = -8, R = Math.hypot(x, y), K = Math.max(.05, P.e5K - this.A / this.U / R); this.p = [x, y]; this.v = [Math.sqrt(2 * K / this.M), 0]; this.tr = []; this.h = 0; this.s = 0; this.wt = 0; },
+  onParam(id) { if (id !== 'speed') this.reset(); },
+  step(dt) {
+    if (P.e5m) { if (this.s < 1) { this.h += dt; this.s = Math.min(1, (this.h / 2.4) ** 2); } else if ((this.wt += dt) > 1.3) this.reset(); return; }
+    const p = this.p, v = this.v, n = 12, h = dt / n;
+    for (let i = 0; i < n; i++) { const R = Math.max(.3, Math.hypot(p[0], p[1])), a = this.A / this.U / (R ** 3 * this.M); v[0] += a * p[0] * h; v[1] += a * p[1] * h; p[0] += v[0] * h; p[1] += v[1] * h; }
+    this.tr.push(p.slice()); if (this.tr.length > 700) this.tr.shift();
+    if (Math.hypot(p[0], p[1]) > 8.6 && p[0] * v[0] + p[1] * v[1] > 0 && (this.wt += dt) > .8) this.reset();
+  },
+  rm() { const K = P.e5K, k = this.A / (2 * K); return k * (1 + Math.sqrt(1 + (P.e5b / k) ** 2)); },
+  en() { if (P.e5m) return {K: P.e5U * this.s, W: P.e5U * (1 - this.s), E: P.e5U}; const W = this.A / this.U / Math.hypot(this.p[0], this.p[1]); return {K: P.e5K - W, W, E: P.e5K}; },
+  draw() {
+    const e = this.en(), f = v => P.e5m ? fmt(v / 1000, 2) + T2(' keV', ' кэВ') : fmt(v, 1) + T2(' MeV', ' МэВ'), k = 4.4 / e.E, X = 8.6;
+    boxAt([X, -3.1, 0], [2, .06, .8], DRK); bar3(X - 1.2, -3, 0, e.K * k, [.95, .75, .25], 'K', f(e.K)); bar3(X, -3, 0, e.W * k, POS, 'W', f(e.W)); bar3(X + 1.2, -3, 0, e.E * k, [.6, .66, .72], 'K+W', '');
+    if (P.e5m === 0) {
+      spheres.add(0, 0, 0, .47, .95, .75, .3, .15); for (const d of fib(22)) { const q = vsc(d, .36); spheres.add(q[0], q[1], q[2], .17, ...(hsh(d[0] * 9) < .4 ? POS : [.72, .74, .78]), .1); } glows.add(0, 0, 0, 2.2, ...POS, .5);
+      label('Au, +79e', [0, -1, 0], .55, cPOS);
+      const [x, y] = this.p, R = Math.hypot(x, y), rm = this.rm() / this.U;
+      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) spheres.add(x + a * .1, y + b * .1, a * b * .1, .14, ...(a * b > 0 ? POS : [.75, .77, .8]), .3); glows.add(x, y, 0, .9, ...POS, .6);
+      label('α, +2e', [x, y + .7, 0], .5, cPOS);
+      for (let i = 1; i < this.tr.length; i += 3) { const a = this.tr[i], b = this.tr[Math.max(0, i - 3)]; tubes.add([b[0], b[1], 0], [a[0], a[1], 0], .03, YEL, .7); }
+      arrow([x, y, 0], vsc([x / R, y / R, 0], clamp(5 / R / R * 2, .15, 3)), .07, GRN, .7);
+      for (let i = 0; i < 60; i += 2) { const a = i / 60 * TAU, b = (i + 1) / 60 * TAU; tubes.add([rm * Math.cos(a), rm * Math.sin(a), 0], [rm * Math.cos(b), rm * Math.sin(b), 0], .018, WHT, .5); }
+      label(T2('r(min) = ', 'r(мин) = ') + fmt(this.rm(), 1) + T2(' fm', ' фм'), [0, rm + .6, 0], .5, cGR);
+    } else {
+      const neg = P.e5p === 0, L = 4.6, x = -L + 2 * L * this.s, c = -1.8; // elektron chapdagi katoddan o'ngga uchadi
+      for (const [s, q] of [[-1, neg ? -1 : 1], [1, neg ? 1 : -1]]) { boxAt([s * (L + .3) + c, .6, 0], [.1, 2.6, 2.2], q > 0 ? [.75, .4, .36] : [.35, .45, .75], .1); for (let i = 0; i < 9; i++) dotq([s * (L + .15) + c, -1.2 + (i % 3) * 1.8, -1.4 + Math.floor(i / 3) * 1.4], q, .16); label(q > 0 ? '+' : '−', [s * (L + .3) + c, 3.8, 0], .8, q > 0 ? cPOS : cNEG); }
+      for (let i = 0; i < 6; i++) { const y = -1.2 + (i % 3) * 1.8, z = i < 3 ? -1 : 1, a = [-L + c + .1, y, z], b = [L + c - .1, y, z]; flow(neg ? straight(b, a) : straight(a, b), vsc(EF, .8), {k: i, r: .016, g: .35}); }
+      const p = [x + c, .6, 0]; if (neg) electron(p, .22, 1); else chg(p, 1, .3);
+      for (let i = 1; i <= 14; i++) { const h = Math.max(0, this.h - i * .1), q = Math.min(1, (h / 2.4) ** 2); if (this.h - i * .1 > 0) glows.add(-L + 2 * L * q + c, .6, 0, .35, .4, .7, 1, .5 * (1 - i / 15)); }
+      arrow(p, [.4 + 2 * Math.sqrt(this.s), 0, 0], .06, YEL, .7); label('v', [p[0] + .9 + 2 * Math.sqrt(this.s), 1.15, 0], .5, cY); label('U = ' + si(P.e5U, uV), [c, 4.4, 0], .6, cY);
+    }
+  },
+  vf() { return Math.sqrt(2 * qE * P.e5U / (P.e5p ? mP : mE)); },
+  hud() { const e = this.en(); return P.e5m ? ['v = ' + sci(this.vf(), 2) + T2(' m/s', ' м/с'), 'eU = ' + fmt(P.e5U / 1000, 1) + T2(' keV', ' кэВ')] : [T2('r(min) = ', 'r(мин) = ') + fmt(this.rm(), 1) + T2(' fm', ' фм'), 'K + W = ' + fmt(P.e5K, 1) + T2(' MeV', ' МэВ')]; },
+  cap() {
+    if (P.e5m === 0) return {q: T2('Savol: α-zarra yadroga yaqinlashganda energiyasi qayoqqa ketadi?', 'Вопрос: куда уходит энергия α-частицы при сближении с ядром?'),
+      a: T2('Kulon kuchi zarrani tormozlaydi: kinetik energiya K oʻzaro taʼsir potensial energiyasi W ga aylanadi, yigʻindisi oʻzgarmaydi. b = 0 da eng yaqin nuqtada K = 0 va K₀ = kq₁q₂/r. Keyin W yana K ga aylanib, zarra uchib ketadi. Rezerford yadroni shu tajribada kashf etgan: yadro atomdan oʻn minglarcha marta kichik ekan.', 'Кулоновская сила тормозит частицу: кинетическая энергия K переходит в потенциальную энергию взаимодействия W, сумма не меняется. При b = 0 в ближайшей точке K = 0 и K₀ = kq₁q₂/r. Затем W снова переходит в K. В таком опыте Резерфорд открыл ядро: оно в десятки тысяч раз меньше атома.'),
+      nums: [[T2('Formula', 'Формула'), 'W = kq₁q₂/r'], ['K₀ = W(r₀)', 'r₀ = ' + fmt(this.A / P.e5K, 1) + T2(' fm (b = 0 da)', ' фм (при b = 0)')], ['1 eV'.replace('eV', T2('eV', 'эВ')), '1,6·10⁻¹⁹ ' + T2('J', 'Дж')], [T2('Eslatma', 'Примечание'), T2('oltin yadrosi radiusi 7 fm, 1 fm = 10⁻¹⁵ m. Yadro harakati va elektronlar hisobga olinmagan.', 'радиус ядра золота 7 фм, 1 фм = 10⁻¹⁵ м. Движение ядра и электроны не учтены.')]]};
+    return {q: T2('Savol: bir xil kuchlanishda elektron tezroq uchadimi yoki proton?', 'Вопрос: при одном напряжении кто быстрее — электрон или протон?'),
+      a: T2('Energiyasi bir xil: eU = mv²/2. Lekin proton 1836 marta ogʻir, shuning uchun uning tezligi 43 marta kichik. Zarra yoʻl boshida potensial energiyaga ega, maydon ishi uni kinetik energiyaga aylantiradi. Elektron-nur trubkasi va rentgen trubkasi shunday ishlaydi.', 'Энергия одинакова: eU = mv²/2. Но протон в 1836 раз тяжелее, поэтому его скорость в 43 раза меньше. В начале пути частица имеет потенциальную энергию, работа поля превращает её в кинетическую. Так работают электронно-лучевая и рентгеновская трубки.'),
+      nums: [['A = qU = mv²/2', 'v = √(2qU/m)'], ['v', sci(this.vf(), 2) + T2(' m/s', ' м/с')], ['v/c', fmt(this.vf() / cL * 100, 1) + ' %'], [T2('Eslatma', 'Примечание'), T2('norelyativistik formula. Elektron uchun 10 kV da xatosi 1,5 % atrofida.', 'нерелятивистская формула. Для электрона при 10 кВ ошибка около 1,5 %.')]]};
+  }
+}));
+
+scene('el6', 'el', 6, ['Dielektriklar va oʻtkazgichlar', 'Диэлектрики и проводники'], eS({
+  w: 21, view: {yaw: .32, pitch: -.18, d: 10, tgt: [0, .2, 0]},
+  groups: [{id: 'e6m', opts: [['Metall', 'Металл'], ['Suv (qutbli)', 'Вода (полярная)'], ['Parafin (qutbsiz)', 'Парафин (неполярный)']]}],
+  ctrls: [['e6E', ['Tashqi maydon E₀', 'Внешнее поле E₀'], 0, 3, .1, un('MV/m', 'МВ/м', 1), 1.5], ['e6T', ['Temperatura', 'Температура'], 0, 100, 1, v => fmt(v) + ' °C', 20, () => P.e6m === 1]],
+  eps() { const t = P.e6T; return [Infinity, 87.74 - .4008 * t + 9.398e-4 * t * t - 1.41e-6 * t ** 3, 2.2][P.e6m]; },
+  H: [3.6, 2.5, 1.6],
+  init() { const H = this.H; this.el = Array.from({length: 84}, (_, i) => ({p: H.map(h => rnd(-h + .2, h - .2)), v: randDir(), f: [hsh(i, 3) * 2 - 1, hsh(i, 5) * 2 - 1]})); this.k = 0; this.mo = []; for (let i = 0; i < 9; i++) for (let j = 0; j < 6; j++) for (let k = 0; k < 4; k++) this.mo.push({p: [-3.2 + i * .8, -2.05 + j * .82, -1.2 + k * .8], a: randDir(), w: rnd(2, 5), q: rnd(0, 6)}); },
+  step(dt) {
+    this.k += (P.e6E / 3 - this.k) * Math.min(1, dt * 1.6); if (P.e6m) return;
+    const H = this.H, n = this.k * 26;
+    this.el.forEach((e, i) => { const at = i < n; for (let j = 0; j < 3; j++) { e.p[j] += e.v[j] * 2.6 * dt; if (Math.abs(e.p[j]) > H[j] - .15) { e.p[j] = clamp(e.p[j], .15 - H[j], H[j] - .15); e.v[j] *= -1; } } if (Math.random() < dt * 1.5) e.v = randDir(); if (at) { e.p[0] += (-H[0] + .1 - e.p[0]) * Math.min(1, dt * 3); e.p[1] += (e.f[0] * (H[1] - .2) - e.p[1]) * Math.min(1, dt * 2); e.p[2] += (e.f[1] * (H[2] - .2) - e.p[2]) * Math.min(1, dt * 2); } });
+  },
+  draw() {
+    const H = this.H, m = P.e6m, k = this.k, t = simT, eps = this.eps(), n0 = Math.round(P.e6E / 3 * 18);
+    for (const s of [-1, 1]) { boxAt([s * 7.4, 0, 0], [.1, 3, 2], s < 0 ? [.75, .4, .36] : [.35, .45, .75], .1); for (let i = 0; i < Math.round(k * 18); i++) dotq([s * 7.24, hsh(i, 1) * 5.4 - 2.7, hsh(i, 2) * 3.4 - 1.7], -s, .15); label(s < 0 ? '+' : '−', [s * 7.4, 3.7, 0], .8, s < 0 ? cPOS : cNEG); }
+    cage(H.map(v => -v), H, {pad: .1, a: m ? .06 : .1, c: m ? [.5, .75, .95] : [.75, .78, .85]});
+    const inn = m ? Math.round(n0 / eps) : 0;
+    for (let i = 0; i < n0; i++) { const y = -2.1 + (i % 6) * .84, z = [-1.1, 0, 1.1][Math.floor(i / 6)], th = i * 7 % n0 < inn, a = [-7.2, y, z], b = [7.2, y, z], o = {k: i, r: .018, g: .4}; if (th) flow(straight(a, b, 24), vsc(EF, .85), o); else { flow(straight(a, [-H[0] - .1, y, z], 8), vsc(EF, .85), o); flow(straight([H[0] + .1, y, z], b, 8), vsc(EF, .85), o); } }
+    if (m === 0) {
+      for (let i = 0; i < 8; i++) for (let j = 0; j < 5; j++) for (let q = 0; q < 3; q++) { const u = i * 40 + j * 7 + q; spheres.add(-3.2 + i * .915 + .03 * Math.sin(9 * t + u), -2 + j + .03 * Math.sin(10 * t + 2 * u), -1.1 + q * 1.1, .26, .82, .55, .36, 0); }
+      for (const e of this.el) electron(e.p, .1, .4);
+      for (let i = 0; i < Math.round(k * 26); i++) { const p = [H[0], hsh(i, 7) * 4.6 - 2.3, hsh(i, 8) * 2.8 - 1.4]; dotq(p, 1, .13); glows.add(...p, .4, ...POS, .5); }
+    } else if (m === 1) {
+      const al = k * .92 * (1.15 - P.e6T / 330), j = .25 + P.e6T / 160;
+      for (const o of this.mo) { const a = nrm(vadd(vadd(vsc(o.a, 1 - al), [al, 0, 0]), [Math.sin(o.w * t + o.q), Math.sin(o.w * 1.3 * t + 2 * o.q), Math.sin(o.w * .8 * t + 3 * o.q)], j * .45)), w = nrm(cross(a, [.3, 1, .2])), p = o.p; spheres.add(p[0] - a[0] * .06, p[1] - a[1] * .06, p[2] - a[2] * .06, .2, .92, .28, .22, 0); for (const s of [-1, 1]) spheres.add(p[0] + a[0] * .12 + w[0] * s * .16, p[1] + a[1] * .12 + w[1] * s * .16, p[2] + a[2] * .12 + w[2] * s * .16, .125, .92, .94, .97, 0); }
+    } else for (const o of this.mo) if ((o.q * 100 | 0) % 3 < 2) { const p = o.p, d = k * .2; spheres.add(p[0] + d * .6, p[1], p[2], .08, ...POS, .7); glows.add(p[0] - d * .6, p[1], p[2], .66, .3, .55, 1, .3); glows.add(p[0] - d * .6, p[1], p[2], .36, .35, .6, 1, .25); }
+    if (m) for (let i = 0; i < Math.round(k * 14); i++) for (const s of [-1, 1]) dotq([s * (H[0] + .08), hsh(i, 11) * 4.4 - 2.2, hsh(i, 12) * 2.8 - 1.4], s, .1);
+    const E = P.e6E, y = 3.6, l = E * 1.1;
+    if (E) { arrow([-1.65, y + 1, 0], [l, 0, 0], .08, EF, .6); label('E₀', [-2.3, y + 1, 0], .55, cEF); const e1 = l * (1 - (isFinite(eps) ? 1 / eps : 0)); arrow([-1.65 + l, y + .35, 0], [-e1, 0, 0], .08, CLD, .6); label('E′', [-2.3, y + .35, 0], .55, cNEG); label(m ? 'E = E₀/ε' : 'E = 0', [3.6, y + .7, 0], .6, cY); }
+  },
+  hud() { const e = this.eps(); return [P.e6m ? 'E = ' + si(P.e6E * 1e6 / e, uVm) : 'E = 0', P.e6m ? 'ε = ' + fmt(e, 1) : T2('metall ichida maydon yoʻq', 'внутри металла поля нет')]; },
+  cap() {
+    const m = P.e6m, s = P.e6E * 1e6 * eps0 * (m ? 1 - 1 / this.eps() : 1);
+    return {q: [T2('Savol: metall ichida maydon nega nolga teng?', 'Вопрос: почему поле внутри металла равно нулю?'), T2('Savol: suv molekulalari maydonda qanday buriladi? Isitsak nima boʻladi?', 'Вопрос: как поворачиваются молекулы воды в поле? Что будет при нагревании?'), T2('Savol: qutbsiz molekulada maydon nimani oʻzgartiradi?', 'Вопрос: что меняет поле в неполярной молекуле?')][m],
+      a: [T2('Erkin elektronlar maydonga qarshi siljib, bir tomonda toʻplanadi, qarama-qarshi tomonda musbat zaryad ochilib qoladi. Bu zaryadlarning maydoni E′ tashqi maydonni toʻliq soʻndirguncha elektronlar siljiyveradi: E = E₀ − E′ = 0. Buning uchun elektronlarning juda oz qismi yetarli.', 'Свободные электроны смещаются против поля и накапливаются на одной стороне, на другой обнажается положительный заряд. Электроны движутся, пока их поле E′ полностью не погасит внешнее: E = E₀ − E′ = 0. Для этого достаточно ничтожной доли электронов.'),
+        T2('Suv molekulasi tayyor dipol: kislorod tomoni manfiy, vodorod tomoni musbat. Maydon dipollarni oʻzi boʻylab buradi, chetlarda bogʻlangan zaryadlar paydo boʻladi va ichki maydon ε marta kamayadi. Issiqlik harakati tartibni buzadi, shuning uchun isitganda ε kamayadi: 0 °C da 88, 100 °C da 56.', 'Молекула воды — готовый диполь: сторона кислорода отрицательна, водорода — положительна. Поле поворачивает диполи вдоль себя, на гранях возникают связанные заряды, и поле внутри слабеет в ε раз. Тепловое движение разрушает порядок, поэтому при нагревании ε падает: 88 при 0 °C, 56 при 100 °C.'),
+        T2('Maydon elektron bulutni bir tomonga, yadroni ikkinchi tomonga ozgina siljitadi: molekula vaqtincha dipolga aylanadi. Bu siljish kichik, shuning uchun ε ham kichik (2,2) va temperaturaga deyarli bogʻliq emas.', 'Поле слегка смещает электронное облако в одну сторону, а ядро в другую: молекула временно становится диполем. Смещение мало, поэтому и ε мала (2,2) и почти не зависит от температуры.')][m],
+      nums: [[T2('Formulalar', 'Формулы'), m ? 'E = E₀/ε,  σ′ = ε₀E₀(1 − 1/ε)' : 'E = 0,  σ = ε₀E₀'], [m ? 'σ′' : 'σ', si(s, ['C/m²', 'Кл/м²'])], ['ε', m ? fmt(this.eps(), 1) : '∞'], [T2('Eslatma', 'Примечание'), m === 1 ? T2('burilish koʻrinishi uchun kuchaytirilgan: haqiqatda 1 MV/m da oʻrtacha burilish 1 % dan kam.', 'поворот усилен для наглядности: в действительности при 1 МВ/м средняя ориентация меньше 1 %.') : m ? T2('siljish millionlab marta kattalashtirilgan.', 'смещение увеличено в миллионы раз.') : T2('elektronlarning issiqlik harakati shartli koʻrsatilgan.', 'тепловое движение электронов показано условно.')]]};
+  }
+}));
+
+// ================================================================ ELEKTR VA MAGNETIZM: 7–12-mavzular
+// Kondensator: p — markaz, h — plastina yarim o'lchami, g — oraliqning yarmi, q — 0..1 zaryad ulushi (chap plastina musbat)
+function capa(p, h, g, n, {c = STL, eps = 0} = {}) {
+  for (const s of [-1, 1]) { boxAt([p[0] + s * g, p[1], p[2]], [.07, h, h * .8], c); for (let i = 0; i < n; i++) dotq([p[0] + s * (g - .12), p[1] + (hsh(i, 21) * 2 - 1) * h * .9, p[2] + (hsh(i, 22) * 2 - 1) * h * .7], -s, .11); }
+  if (eps) glas(G.box(), xf(p, [Math.max(.02, g - .1), h, h * .8]), eps);
+}
+const amp = v => si(v, uA_), ohm = v => si(v, uO_), watt = v => si(v, uW_);
+const uF_ = un('µF', 'мкФ', 1);
+
+scene('el7', 'el', 7, ['Kondensatorlar', 'Конденсаторы'], eS({
+  w: 21, get view() { return P.e7m ? {yaw: .18, pitch: -.12, d: 10.6, tgt: [0, -1, 0]} : {yaw: .42, pitch: -.18, d: 10.2, tgt: [1.6, -.5, 0]}; },
+  groups: [{id: 'e7m', opts: [['Yassi', 'Плоский'], ['Ketma-ket', 'Последовательно'], ['Parallel', 'Параллельно']]}, {id: 'e7e', on: () => P.e7m === 0, opts: [['Havo', 'Воздух'], ['Slyuda', 'Слюда'], ['Suv', 'Вода']]}],
+  ctrls: [['e7d', ['Oraliq d', 'Зазор d'], .1, 5, .1, un('mm', 'мм', 1), 2, () => P.e7m === 0], ['e7S', ['Yuza S', 'Площадь S'], 10, 500, 10, un('cm²', 'см²'), 200, () => P.e7m === 0], ['e7a', ['Sigʻim C₁', 'Ёмкость C₁'], 1, 10, .5, uF_, 2, () => P.e7m > 0], ['e7b', ['Sigʻim C₂', 'Ёмкость C₂'], 1, 10, .5, uF_, 6, () => P.e7m > 0], ['e7U', ['Kuchlanish U', 'Напряжение U'], 1, 200, 1, volt, 100]],
+  eps: () => [1, 6, 81][P.e7e],
+  st() { const U = P.e7U; if (P.e7m === 0) { const C = this.eps() * eps0 * P.e7S * 1e-4 / (P.e7d * 1e-3); return {C, Q: C * U, E: U / P.e7d * 1e3}; } const a = P.e7a * 1e-6, b = P.e7b * 1e-6, C = P.e7m === 1 ? a * b / (a + b) : a + b, Q = C * U; return P.e7m === 1 ? {C, Q, q1: Q, q2: Q, U1: Q / a, U2: Q / b} : {C, Q, q1: a * U, q2: b * U, U1: U, U2: U}; },
+  init() { this.bd = this.bd || new Board(); this.reset(); },
+  reset() { this.k = 0; this.ph = 0; },
+  onParam(id) { if (id === 'e7m') this.reset(); else if (id !== 'speed') this.k = Math.min(this.k, .55); },
+  step(dt) { const v = (1 - this.k) * 1.3; this.k += v * dt; this.ph += v * dt * 4; },
+  draw() {
+    const s = this.st(), k = this.k, U = P.e7U;
+    if (P.e7m === 0) {
+      const g = (.6 + P.e7d * .85) / 2, h = .16 * Math.sqrt(P.e7S), lv = (v, a, b) => clamp(Math.log10(v / a) / Math.log10(b / a), 0, 1), n = Math.round(lv(s.Q, 1e-11, 1e-6) * 60 * k), e = lv(s.E, 1e3, 2e6);
+      capa([0, .6, 0], h, g, n, {eps: [null, [.85, .75, .45, .25], [.3, .6, 1, .28]][P.e7e]});
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) flow(straight([-g + .1, .6 + (i - 2) * h * .42, (j - 1.5) * h * .44], [g - .1, .6 + (i - 2) * h * .42, (j - 1.5) * h * .44], 8), vsc(EF, .3 + .7 * e * k), {k: i * 4 + j, r: .02, g: .5, gap: 2, sz: .15 + .2 * e});
+      if (P.e7e) for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) for (let q = 0, m = Math.max(1, Math.floor(g * 1.6)); q < m; q++) { const p = [(q + .5) / m * 2 * (g - .15) - g + .15, .6 + (i - 1.5) * h * .48, (j - 1) * h * .5]; dotq(vadd(p, [-.11, 0, 0]), -1, .09); dotq(vadd(p, [.11, 0, 0]), 1, .09); }
+      wire([[-g, .6 - h * .9, 0], [-g, -4.3, 0], [-1, -4.3, 0].map((v, i) => i ? v : Math.min(-1, -g)), [-1.1, -4.3, 0]]); wire([[g, .6 - h * .9, 0], [g, -4.3, 0], [Math.max(1, g), -4.3, 0], [1.1, -4.3, 0]]);
+      battery([1.1, -4.3, 0], [-1.1, -4.3, 0], 'U = ' + volt(U), [0, .95, 0]);
+      tubes.add([-g, .6 + h + .35, 0], [g, .6 + h + .35, 0], .025, YEL, .7); label('d = ' + un('mm', 'мм', 1)(P.e7d), [0, 1.2 + h, 0], .5, cY);
+      const f = d => this.eps() * eps0 * P.e7S * 1e-4 / (Math.max(d, .02) * 1e-3), top = f(.5), u = top > 1e-9 ? [1e9, 'nF', 'нФ'] : [1e12, 'pF', 'пФ'];
+      this.bd.chart([P.e7d, P.e7S, P.e7e].join(), {x: [0, 5], xt: [0, 1, 2, 3, 4, 5], ...ax_(top * u[0]), xl: 'd, ' + T2('mm', 'мм'), yl: 'C, ' + T2(u[1], u[2]), leg: [['C ~ 1/d', cF]], cur: [[d => f(d) * u[0], cF]], dots: [[P.e7d, s.C * u[0], '#fff']]});
+      board(this.bd, [8.2, 3, -1.5], 7.4, -.25);
+      return;
+    }
+    const ser = P.e7m === 1, hh = c => .7 + .08 * c, qm = 2000e-6, dn = q => Math.max(2, Math.round(Math.sqrt(q / qm) * 34 * k)), W = 7;
+    battery([1.2, -4.2, 0], [-1.2, -4.2, 0], 'U = ' + volt(U), [0, .95, 0]);
+    const A = ser ? [-3.2, 1.6, 0] : [0, 3.2, 0], B = ser ? [3.2, 1.6, 0] : [0, -.4, 0], g = .55;
+    const paths = ser ? [[[-1.2, -4.2, 0], [-W, -4.2, 0], [-W, 1.6, 0], [A[0] - g, 1.6, 0]], [[A[0] + g, 1.6, 0], [B[0] - g, 1.6, 0]], [[B[0] + g, 1.6, 0], [W, 1.6, 0], [W, -4.2, 0], [1.2, -4.2, 0]]]
+      : [[[-1.2, -4.2, 0], [-W, -4.2, 0], [-W, 3.2, 0], [-g, 3.2, 0]], [[-W, -.4, 0], [-g, -.4, 0]], [[g, 3.2, 0], [W, 3.2, 0], [W, -4.2, 0], [1.2, -4.2, 0]], [[g, -.4, 0], [W, -.4, 0]]];
+    for (const p of paths) { wire(p, .07); run(p, -this.ph, {gap: 1, r: .1}); }
+    capa(A, hh(P.e7a), g, dn(s.q1)); capa(B, hh(P.e7b), g, dn(s.q2));
+    const uC = v => si(v, uC_), y = [1.7, 1.7];
+    [[A, P.e7a, s.q1, s.U1, '₁'], [B, P.e7b, s.q2, s.U2, '₂']].forEach(([p, c, q, u, i]) => { const h = hh(c); label('C' + i + ' = ' + uF_(c), vadd(p, [ser ? 0 : 3.4, ser ? h + 1.1 : .75, 0]), .5, cY); label('q' + i + ' = ' + uC(q), vadd(p, [ser ? 0 : -3.6, ser ? -h - .55 : .75, 0]), .48, cPOS); label('U' + i + ' = ' + si(u, uV), vadd(p, [ser ? 0 : 3.4, ser ? -h - 1.25 : -.75, 0]), .48, cF); });
+  },
+  hud() { const s = this.st(); return ['C = ' + si(s.C, uF), P.e7m ? 'q = ' + si(s.Q, uC_) : 'q = CU = ' + si(s.Q, uC_)]; },
+  cap() {
+    const s = this.st(), N = [['q = CU', si(s.Q, uC_)], ['W = CU²/2', si(s.C * P.e7U ** 2 / 2, uJ)]];
+    if (P.e7m === 0) return {q: T2('Savol: sigʻimni oshirishning uchta yoʻli qaysi?', 'Вопрос: какие три способа увеличить ёмкость?'), a: T2('Yuzani kattalashtirish, plastinalarni yaqinlashtirish, oraliqqa dielektrik qoʻyish. Dielektrikda dipollar zaryadlar maydonini susaytiradi, shuning uchun oʻsha kuchlanishda plastinalarga ε marta koʻp zaryad sigʻadi. Telefon sensorli ekrani ham barmoq taʼsirida sigʻim oʻzgarishini sezadi.', 'Увеличить площадь, сблизить пластины, вставить диэлектрик. Диполи диэлектрика ослабляют поле зарядов, поэтому при том же напряжении на пластинах помещается в ε раз больше заряда. Сенсорный экран телефона тоже чувствует изменение ёмкости от пальца.'), nums: [[T2('Formula', 'Формула'), 'C = εε₀S/d'], ['ε', fmt(this.eps())], ['E = U/d', si(s.E, uVm)], ...N, [T2('Eslatma', 'Примечание'), T2('zaryad nuqtalari soni logarifmik shkalada, shartli.', 'число точек-зарядов условно, в логарифмическом масштабе.')]]};
+    if (P.e7m === 1) return {q: T2('Savol: ketma-ket ulanganda qaysi kondensatorda kuchlanish katta?', 'Вопрос: на каком конденсаторе больше напряжение при последовательном соединении?'), a: T2('Sigʻimi kichigida. Ikkalasida zaryad bir xil: oʻrtadagi plastinalar manbaga ulanmagan, u yerda elektronlar faqat bir plastinadan ikkinchisiga koʻchadi. U = q/C boʻlgani uchun kichik C ga katta U tushadi. Umumiy sigʻim eng kichigidan ham kichik.', 'На меньшем. Заряды одинаковы: средние пластины не соединены с источником, электроны лишь переходят с одной на другую. Так как U = q/C, меньшей ёмкости достаётся большее напряжение. Общая ёмкость меньше самой малой.'), nums: [[T2('Formula', 'Формула'), '1/C = 1/C₁ + 1/C₂'], ['U = U₁ + U₂', si(s.U1, uV) + ' + ' + si(s.U2, uV)], ...N]};
+    return {q: T2('Savol: parallel ulanganda sigʻim nega qoʻshiladi?', 'Вопрос: почему при параллельном соединении ёмкости складываются?'), a: T2('Ikkala kondensatorda kuchlanish bir xil, har biri oʻz zaryadini oladi: q = q₁ + q₂. Bu xuddi plastinalar yuzini qoʻshgandek. Katta sigʻim kerak boʻlsa parallel, yuqori kuchlanishga chidamlilik kerak boʻlsa ketma-ket ulanadi.', 'Напряжение на обоих одинаково, каждый берёт свой заряд: q = q₁ + q₂. Это всё равно что сложить площади пластин. Нужна большая ёмкость — соединяют параллельно, нужна стойкость к высокому напряжению — последовательно.'), nums: [[T2('Formula', 'Формула'), 'C = C₁ + C₂'], ['q = q₁ + q₂', si(s.q1, uC_) + ' + ' + si(s.q2, uC_)], ...N]};
+  }
+}));
+
+scene('el8', 'el', 8, ['Elektr maydon energiyasi', 'Энергия электрического поля'], eS({
+  w: 21, get view() { return P.e8m === 2 ? {yaw: .15, pitch: -.12, d: 10.9, tgt: [.2, .5, 0]} : {yaw: .35, pitch: -.16, d: 10.2, tgt: [1.8, -.3, 0]}; },
+  groups: [{id: 'e8m', opts: [['Manbaga ulangan', 'Подключён'], ['Manbadan uzilgan', 'Отключён'], ['Fotochaqnoq', 'Фотовспышка']]}],
+  ctrls: [['e8d', ['Oraliq d', 'Зазор d'], 1, 10, .1, un('mm', 'мм', 1), 2, () => P.e8m < 2], ['e8U', ['Boshlangʻich kuchlanish', 'Начальное напряжение'], 500, 3000, 100, v => si(v, uV), 1000, () => P.e8m < 2], ['e8C', ['Sigʻim C', 'Ёмкость C'], 50, 1000, 10, un('µF', 'мкФ'), 200, () => P.e8m === 2], ['e8V', ['Kuchlanish U', 'Напряжение U'], 100, 400, 10, volt, 300, () => P.e8m === 2], ['e8R', ['Lampa qarshiligi', 'Сопротивление лампы'], 1, 20, .5, un('Ω', 'Ом', 1), 5, () => P.e8m === 2]],
+  S: .02, d0: 2,
+  st(d = P.e8d) { const C = eps0 * this.S / (d * 1e-3), U = P.e8m ? P.e8U * d / this.d0 : P.e8U, E = U / d * 1e3; return {C, U, E, Q: C * U, W: C * U * U / 2, w: eps0 * E * E / 2, F: eps0 * E * E * this.S / 2}; },
+  init() { this.bd = this.bd || new Board(); this.reset(); },
+  reset() { this.t = 0; this.ph = 0; this.q0 = null; this.ph2 = 0; },
+  onParam(id) { if (id === 'e8m' || P.e8m === 2 && id !== 'speed') this.reset(); },
+  step(dt) { this.t += dt; if (P.e8m === 2) { const f = this.fl(); if (f.ch) this.ph += dt * 5 * (1 - f.k); else this.ph2 += dt * 9 * f.k; return; } const q = this.st().Q * 1e9; if (this.q0 == null) this.q0 = q; const d = (q - this.q0) * Math.min(1, dt * 4); this.q0 += d; if (P.e8m === 0) this.ph += d * .12; },
+  fl() { const t = this.t % 7; return t < 2.6 ? {ch: true, k: 1 - Math.exp(-t * 2)} : {ch: false, k: Math.exp(-(t - 2.6) / .8), x: (t - 2.6) / .8}; },
+  draw() {
+    if (P.e8m === 2) {
+      const f = this.fl(), tau = P.e8R * P.e8C * 1e-3, L = 7; // ms
+      const y = 2.4, b = -3.6, sw = f.ch ? [-1.5, y, 0] : [1.5, y, 0];
+      wire([[-L, -1.9, 0], [-L, b, 0], [L, b, 0], [L, -.3, 0]]); wire([[-L, .4, 0], [-L, y, 0], [-1.5, y, 0]]); wire([[1.5, y, 0], [L, y, 0], [L, .9, 0]]); wire([[0, y - .1, 0], [0, .35, 0]]); wire([[0, -.55, 0], [0, b, 0]]);
+      battery([-L, -1.9, 0], [-L, .4, 0], 'U = ' + volt(P.e8V), [2.1, .3, 0]);
+      for (const x of [-1.5, 0, 1.5]) spheres.add(x, y, 0, .17, ...YEL, .3); tubes.add([0, y, 0], vadd(sw, [0, .12, 0]), .09, YEL, .4);
+      for (const s of [-1, 1]) { boxAt([0, -.1 + s * .4, 0], [1.6, .08, 1.1], STL); for (let i = 0; i < Math.round(f.k * 22); i++) dotq([hsh(i, 31) * 2.9 - 1.45, -.1 + s * .26, hsh(i, 32) * 1.9 - .95], s, .11); }
+      glows.add(0, -.1, 0, 2.6, ...EF, .5 * f.k * f.k); label('C = ' + un('µF', 'мкФ')(P.e8C), [2.9, -.1, 0], .5, cY);
+      const br = f.ch ? 0 : f.k * f.k; lamp([L, .3, 0], br * 1.4, .85); if (br > .02) glows.add(L, .3, 0, 9 * Math.sqrt(br), 1, .95, .85, 1.2 * br);
+      if (f.ch) run([[-L, b, 0], [0, b, 0], [0, -.5, 0]], this.ph, {gap: .9}); else run([[0, -.5, 0], [0, b, 0], [L, b, 0], [L, .3, 0], [L, y, 0], [0, y, 0], [0, .3, 0]], this.ph2, {gap: .9});
+      label(f.ch ? T2('zaryadlanmoqda', 'заряжается') : T2('chaqnash!', 'вспышка!'), [-3.4, 3.2, 0], .55, f.ch ? cNEG : cY);
+      const T = Math.max(1, +(tau * 5).toPrecision(2));
+      this.bd.chart([P.e8C, P.e8V, P.e8R, f.ch ? 'c' : Math.round(f.x * 20)].join(), {x: [0, T], xt: [0, .25, .5, .75, 1].map(v => +(v * T).toPrecision(3)), y: [0, 400], yt: [0, 100, 200, 300, 400], xl: 't, ' + T2('ms', 'мс'), yl: 'U, ' + T2('V', 'В'), leg: [['τ = RC = ' + fmt(tau, tau < 10 ? 2 : 1) + T2(' ms', ' мс'), cGR]], cur: [[t => P.e8V * Math.exp(-t / tau), cF]], dots: f.ch ? [] : [[Math.min(f.x, 5) * tau, P.e8V * f.k, '#fff']]});
+      board(this.bd, [5, 5.4, -2], 7, 0);
+      return;
+    }
+    const s = this.st(), g = (.5 + P.e8d * .55) / 2, h = 2.4, on = P.e8m === 0;
+    capa([0, .5, 0], h, g, Math.round(clamp(s.Q * 1e9 / 265 * 34 * 1.3 + 4, 4, 60)));
+    const a = clamp(s.w / 6, 0, 1) ** .6, nx = Math.max(2, Math.round(g * 2.2)); for (let i = 0; i < nx; i++) for (let j = 0; j < 5; j++) for (let k = 0; k < 4; k++) glows.add(-g + (i + .5) * 2 * g / nx, .5 + (j - 2) * .92, (k - 1.5) * .95, 1.15, 1, .66, .25, .5 * a);
+    for (let i = 0; i < 12; i++) { const y = .5 + (i % 4 - 1.5) * 1.15, z = (Math.floor(i / 4) - 1) * 1.2; flow(straight([-g + .1, y, z], [g - .1, y, z], 8), EF, {k: i, r: .018, g: .4, gap: 2.4}); }
+    arrow([g + .3, .5, 0], [-0 + clamp(s.F / .8 * 2, .5, 3), 0, 0], .11, GRN, .6); label(T2('tortib ajratamiz', 'раздвигаем'), [g + 2.6, 1.3, 0], .45, cF);
+    label('W = ' + si(s.W, uJ), [0, 3.7, 0], .65, cY);
+    wire([[-g, -1.6, 0], [-g, -4.3, 0], [Math.min(-1.1, -g), -4.3, 0], [-1.1, -4.3, 0]]);
+    const sx = Math.max(2.2, g); wire([[g, -1.6, 0], [g, -4.3, 0]]);
+    if (on) { wire([[g, -4.3, 0], [1.1, -4.3, 0]]); run([[-1.1, -4.3, 0], [-g, -4.3, 0], [-g, -1.6, 0]], -this.ph, {gap: .8}); run([[1.1, -4.3, 0], [g, -4.3, 0], [g, -1.6, 0]], this.ph, {gap: .8}); }
+    else { spheres.add(g, -4.3, 0, .16, ...YEL, .3); spheres.add(g + 1.3, -4.3, 0, .16, ...YEL, .3); tubes.add([g, -4.3, 0], [g + 1.1, -3.4, 0], .09, YEL, .4); }
+    battery([1.1, -4.3, 0], [-1.1, -4.3, 0], 'U₀ = ' + si(P.e8U, uV), [0, -.95, 0]);
+    const W = d => this.st(d).W * 1e6;
+    this.bd.chart([P.e8m, P.e8d, P.e8U].join(), {x: [0, 10], xt: [0, 2, 4, 6, 8, 10], ...ax_(P.e8m ? W(10) : W(1)), xl: 'd, ' + T2('mm', 'мм'), yl: 'W, ' + T2('µJ', 'мкДж'), leg: [[P.e8m ? 'q = const' : 'U = const', cF]], cur: [[d => d < .3 ? W(.3) : W(d), cF]], dots: [[P.e8d, W(P.e8d), '#fff']]});
+    board(this.bd, [8.6, 3.5, -1.5], 7.2, -.25);
+  },
+  hud() { if (P.e8m === 2) return ['W = ' + si(P.e8C * 1e-6 * P.e8V ** 2 / 2, uJ), 'q = ' + si(P.e8C * 1e-6 * P.e8V, uC_)]; const s = this.st(); return ['W = ' + si(s.W, uJ), 'U = ' + si(s.U, uV) + ',  q = ' + si(s.Q, uC_)]; },
+  cap() {
+    if (P.e8m === 2) { const C = P.e8C * 1e-6, W = C * P.e8V ** 2 / 2, t = P.e8R * C; return {q: T2('Savol: kichik batareyka qanday qilib koʻzni qamashtiradigan chaqnash beradi?', 'Вопрос: как маленькая батарейка даёт ослепительную вспышку?'), a: T2('Kondensator energiyani sekin yigʻadi va millisekundlarda qaytaradi. Energiya katta emas, lekin vaqt juda qisqa, shuning uchun quvvat kilovattlarga yetadi. Defibrillyator ham shu printsipda ishlaydi.', 'Конденсатор медленно накапливает энергию и отдаёт её за миллисекунды. Энергия невелика, но время очень мало, поэтому мощность достигает киловатт. Так же работает дефибриллятор.'), nums: [['W = CU²/2', si(W, uJ)], ['τ = RC', si(t, uS_)], ['P(max) = U²/R', watt(P.e8V ** 2 / P.e8R)], ['u = U·e^(−t/RC)', T2('razryad qonuni', 'закон разряда')], [T2('Eslatma', 'Примечание'), T2('chaqnash koʻrinishi uchun sekinlashtirilgan, lampa oddiy rezistor deb olingan.', 'вспышка замедлена для наглядности, лампа считается резистором.')]]}; }
+    const s = this.st(), N = [['W = CU²/2 = q²/2C', si(s.W, uJ)], ['w = ε₀E²/2', si(s.w, ['J/m³', 'Дж/м³'])], ['E', si(s.E, uVm)], [T2('Plastinalar tortishishi', 'Притяжение пластин'), si(s.F, uN_)], ['S', un('cm²', 'см²')(200)]];
+    return P.e8m ? {q: T2('Savol: uzilgan kondensator plastinalarini ajratsak, energiya nega ortadi?', 'Вопрос: почему при раздвигании отключённых пластин энергия растёт?'), a: T2('Zaryad ketadigan joyi yoʻq: q = const, demak E ham, energiya zichligi w ham oʻzgarmaydi. Maydon egallagan hajm esa kattalashadi, energiya shuncha ortadi. Bu energiyani biz beramiz: tortishayotgan plastinalarni ajratib, ish bajaramiz.', 'Заряду некуда уйти: q = const, значит, E и плотность энергии w не меняются. А объём поля растёт, растёт и энергия. Её даём мы: раздвигая притягивающиеся пластины, мы совершаем работу.'), nums: N}
+      : {q: T2('Savol: manbaga ulangan holda plastinalarni ajratsak, energiya kamayadi. U qayoqqa ketdi?', 'Вопрос: у подключённого конденсатора при раздвигании энергия убывает. Куда она уходит?'), a: T2('U = const, sigʻim kamayadi, ortiqcha zaryad manbaga qaytadi. Maydon energiyasi ham, bizning ishimiz ham manbaga oʻtadi. Maydonning ravshanligiga qarang: E = U/d kamaygani sari energiya zichligi d² marta pasayadi.', 'U = const, ёмкость падает, лишний заряд возвращается в источник. Туда же уходят энергия поля и наша работа. Посмотрите на яркость поля: E = U/d убывает, и плотность энергии падает как 1/d².'), nums: N};
+  }
+}));
+
+scene('el9', 'el', 9, ['Om qonuni', 'Закон Ома'], eS({
+  w: 21, get view() { return P.e9m ? {yaw: .15, pitch: -.12, d: 10.4, tgt: [0, 0, 0]} : {yaw: .3, pitch: -.16, d: 10.4, tgt: [.6, .8, 0]}; },
+  groups: [{id: 'e9m', opts: [['Zanjir qismi', 'Участок цепи'], ['Toʻliq zanjir', 'Полная цепь']]}, {id: 'e9k', on: () => P.e9m === 0, opts: [['Mis', 'Медь'], ['Alyuminiy', 'Алюминий'], ['Nixrom', 'Нихром']]}],
+  ctrls: [['e9U', ['Kuchlanish U', 'Напряжение U'], 0, 3, .05, un('V', 'В', 2), 1, () => P.e9m === 0], ['e9l', ['Uzunlik l', 'Длина l'], 1, 10, .5, un('m', 'м', 1), 5, () => P.e9m === 0], ['e9S', ['Kesim S', 'Сечение S'], .2, 4, .1, un('mm²', 'мм²', 1), 1, () => P.e9m === 0],
+    ['e9R', ['Tashqi qarshilik R', 'Внешнее сопротивление R'], 0, 20, .1, un('Ω', 'Ом', 1), 5, () => P.e9m === 1], ['e9E', ['EYuK ε', 'ЭДС ε'], 1.5, 12, .5, un('V', 'В', 1), 6, () => P.e9m === 1], ['e9r', ['Ichki qarshilik r', 'Внутреннее сопротивление r'], .1, 3, .1, un('Ω', 'Ом', 1), 1, () => P.e9m === 1]],
+  M: [{r: 1.7e-8, n: 8.5e28, c: [.82, .5, .32], k: 2}, {r: 2.7e-8, n: 18.1e28, c: [.72, .75, .8], k: 2.6}, {r: 1.1e-6, n: 9e28, c: [.6, .58, .55], k: 7}],
+  st() { if (P.e9m) { const I = P.e9E / (P.e9R + P.e9r); return {I, U: I * P.e9R}; } const m = this.M[P.e9k], R = m.r * P.e9l / (P.e9S * 1e-6), I = P.e9U / R, j = I / (P.e9S * 1e-6); return {R, I, j, v: j / (m.n * qE)}; },
+  init() { this.bd = this.bd || new Board(); this.e = Array.from({length: 90}, (_, i) => ({x: rnd(-1, 1), y: rnd(-.6, .6), z: rnd(-.6, .6), v: randDir()})); this.ph = 0; },
+  step(dt) {
+    const s = this.st(); if (P.e9m) { this.ph += dt * Math.min(9, s.I * 1.1); return; }
+    const m = this.M[P.e9k], L = this.L(), a = this.a(), dr = 5.5 * (s.I ? Math.min(1.3, (P.e9U / P.e9l) / .2 * [1, .62, .14][P.e9k]) : 0);
+    for (const e of this.e) { e.x -= (dr - e.v[0] * 3) * dt / L; e.y += e.v[1] * 3 * dt / a; e.z += e.v[2] * 3 * dt / a; if (e.x < -1) e.x += 2; if (e.x > 1) e.x -= 2; const q = Math.hypot(e.y, e.z); if (q > .92) { e.y *= .92 / q; e.z *= .92 / q; e.v = randDir(); } if (Math.random() < dt * m.k) e.v = randDir(); }
+  },
+  L: () => 2.6 + P.e9l * .42, a: () => 1.05 * Math.sqrt(P.e9S),
+  draw() {
+    const s = this.st();
+    if (P.e9m === 0) {
+      const m = this.M[P.e9k], L = this.L(), a = this.a(), t = simT, hot = Math.min(1, s.I * P.e9U / 60);
+      glas(G.cyl(), xf([0, 0, 0], [L, a + .25, a + .25]), [...m.c, .16]);
+      for (let x = -L + .5; x < L; x += 1.05) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const y = i * .95, z = j * .95; if (Math.hypot(y, z) > a - .1 && (i || j)) continue; const u = x * 9 + i * 5 + j, A = .04 + .1 * hot; spheres.add(x + A * Math.sin(11 * t + u), y + A * Math.sin(12 * t + 2 * u), z + A * Math.sin(10 * t + 3 * u), .27, ...m.c, .4 * hot); }
+      for (const e of this.e) electron([e.x * L, e.y * a, e.z * a], .11, .5);
+      wire([[-L, 0, 0], [-L - 1.2, 0, 0], [-L - 1.2, -4.1, 0], [-1.1, -4.1, 0]]); wire([[L, 0, 0], [L + 1.2, 0, 0], [L + 1.2, -4.1, 0], [1.1, -4.1, 0]]); battery([1.1, -4.1, 0], [-1.1, -4.1, 0], 'U = ' + un('V', 'В', 2)(P.e9U), [0, .95, 0]);
+      if (s.I) { arrow([-1.6, a + 1, 0], [3, 0, 0], .08, YEL, .6); label('I', [1.9, a + 1.05, 0], .6, cY); arrow([-L * .6 + .2, -a - .8, 0], [-1.6, 0, 0], .06, NEG, .6); label('e⁻', [-L * .6 + .8, -a - .8, 0], .5, cNEG); }
+      const R = s.R, top = 3 / R, u = top < 1 ? 1000 : 1;
+      this.bd.chart([P.e9U, P.e9l, P.e9S, P.e9k].join(), {x: [0, 3], xt: [0, 1, 2, 3], ...ax_(top * u), xl: 'U, ' + T2('V', 'В'), yl: 'I, ' + (u > 1 ? T2('mA', 'мА') : T2('A', 'А')), leg: [['R = ' + ohm(R), cF]], cur: [[v => v / R * u, cF]], dots: [[P.e9U, s.I * u, '#fff']]});
+      board(this.bd, [6.8, 4.5, -2], 7, -.15);
+      return;
+    }
+    const W = 6.8, y = 3.3, b = -3.7, Pw = s.I * s.I * P.e9R, sh = P.e9R < .05;
+    wire([[-3.4, b, 0], [-W, b, 0], [-W, y, 0], [-2, y, 0]]); wire([[2, y, 0], [W, y, 0], [W, b, 0], [3.4, b, 0]]); wire([[-1, b, 0], [.8, b, 0]]);
+    cage([-3.9, b - .7, -.8], [3.9, b + .7, .8], {pad: .05, a: .05}); battery([-1, b, 0], [-3.4, b, 0], 'ε = ' + un('V', 'В', 1)(P.e9E), [0, 1.3, 0]); resistor([.8, b, 0], [3.4, b, 0], 'r = ' + ohm(P.e9r), {off: [0, 1.3, 0], g: Math.min(1, s.I * s.I * P.e9r / 40), r: .22});
+    if (sh) { wire([[-2, y, 0], [2, y, 0]], .12); label(T2('qisqa tutashuv!', 'короткое замыкание!'), [0, y + 1, 0], .6, '#ff8a78'); } else resistor([-2, y, 0], [2, y, 0], 'R = ' + ohm(P.e9R), {off: [0, 1, 0], g: Math.min(1, Pw / 12), r: .36});
+    run([[W, b, 0], [W, y, 0], [-W, y, 0], [-W, b, 0], [W, b, 0]], this.ph, {gap: 1});
+    arrow([-5.2, y + .55, 0], [1.8, 0, 0], .07, YEL, .6); label('I = ' + amp(s.I), [-4.3, y + 1.15, 0], .5, cY); label('U = ' + si(s.U, uV), [0, y - .9, 0], .5, cF);
+    const Is = P.e9E / P.e9r, X = ax_(Is, 4);
+    this.bd.chart([P.e9R, P.e9E, P.e9r].join(), {x: X.y, xt: X.yt, y: [0, 12], yt: [0, 3, 6, 9, 12], xl: 'I, ' + T2('A', 'А'), yl: 'U, ' + T2('V', 'В'), leg: [['U = ε − Ir', cF]], cur: [[i => P.e9E - i * P.e9r, cF]], dots: [[s.I, s.U, '#fff']]});
+    board(this.bd, [0, -.15, -1.2], 6.2, 0);
+  },
+  hud() { const s = this.st(); return ['I = ' + amp(s.I), P.e9m ? 'U = ε − Ir = ' + si(s.U, uV) : 'R = ρl/S = ' + ohm(s.R)]; },
+  cap() {
+    const s = this.st();
+    if (P.e9m === 0) return {q: T2('Savol: sim uzunroq boʻlsa, tok nega kamayadi?', 'Вопрос: почему в более длинном проводе ток меньше?'), a: T2('Oʻsha kuchlanish uzunroq simga taqsimlanadi, maydon E = U/l kuchsizlanadi va elektronlar sekinroq siljiydi. Qalin simda esa bir vaqtda koʻproq elektron yuradi. Qarshilikning sababi — elektronlarning panjara tebranishlari va nuqsonlari bilan toʻqnashishi: nixromda toʻqnashishlar ancha koʻp.', 'То же напряжение распределяется на большую длину, поле E = U/l слабее, электроны дрейфуют медленнее. В толстом проводе одновременно движется больше электронов. Причина сопротивления — столкновения электронов с колебаниями и дефектами решётки: в нихроме их гораздо больше.'),
+      nums: [['I = U/R,  R = ρl/S', amp(s.I)], ['ρ', sci(this.M[P.e9k].r, 1) + T2(' Ω·m', ' Ом·м')], ['j = I/S', fmt(s.j / 1e6, 1) + T2(' A/mm²', ' А/мм²')], [T2('Dreyf tezligi v = j/(ne)', 'Скорость дрейфа v = j/(ne)'), fmt(s.v * 1000, 2) + T2(' mm/s', ' мм/с')], [T2('Eslatma', 'Примечание'), T2('tok uzoq oqsa sim qiziydi va R ortadi, bu yerda hisobga olinmagan. 10 A/mm² dan ortiq zichlikda sim tez qiziydi. Dreyf juda kattalashtirilgan.', 'при длительном токе провод греется и R растёт, здесь это не учтено. При плотности выше 10 А/мм² провод быстро нагревается. Дрейф сильно увеличен.')]]};
+    return {q: T2('Savol: avtomobil dvigatelini yurgizganda nega chiroqlar xiralashadi?', 'Вопрос: почему при запуске двигателя автомобиля тускнеют фары?'), a: T2('Startyor juda katta tok oladi, ichki qarshilikda Ir kuchlanish yoʻqoladi va tashqi zanjirga U = ε − Ir qoladi. R ni kamaytirib boring: tok ortadi, U esa tushadi. R = 0 da qisqa tutashuv: tok faqat r bilan cheklanadi, hamma energiya manba ichida issiqlikka aylanadi.', 'Стартер берёт огромный ток, на внутреннем сопротивлении теряется Ir, и на внешнюю цепь остаётся U = ε − Ir. Уменьшайте R: ток растёт, U падает. При R = 0 — короткое замыкание: ток ограничен только r, вся энергия греет источник.'),
+      nums: [['I = ε/(R + r)', amp(s.I)], [T2('Qisqa tutashuv toki ε/r', 'Ток КЗ ε/r'), amp(P.e9E / P.e9r)], [T2('Foydali quvvat I²R', 'Полезная мощность I²R'), watt(s.I ** 2 * P.e9R)], [T2('Eng katta quvvat', 'Наибольшая мощность'), T2('R = r da: ', 'при R = r: ') + watt(P.e9E ** 2 / 4 / P.e9r)], ['η = R/(R + r)', fmt(P.e9R / (P.e9R + P.e9r) * 100) + ' %']]};
+  }
+}));
+
+scene('el10', 'el', 10, ['Kirxgof qoidalari', 'Правила Кирхгофа'], eS({
+  w: 22, view: {yaw: .42, pitch: -.62, d: 10.8, tgt: [-1, -1, 0]},
+  groups: [{id: 'e10m', opts: [['Sxema', 'Схема'], ['Potensial relyefi', 'Рельеф потенциала']]}],
+  ctrls: [['e10a', ['ε₁', 'ε₁'], 0, 12, .5, un('V', 'В', 1), 12], ['e10b', ['ε₂', 'ε₂'], 0, 12, .5, un('V', 'В', 1), 6], ['e10p', ['R₁', 'R₁'], 1, 10, .5, un('Ω', 'Ом', 1), 2], ['e10q', ['R₂', 'R₂'], 1, 10, .5, un('Ω', 'Ом', 1), 3], ['e10r', ['R₃', 'R₃'], 1, 20, .5, un('Ω', 'Ом', 1), 6]],
+  st() { const a = P.e10a, b = P.e10b, p = P.e10p, q = P.e10q, r = P.e10r, f = (a / p + b / q) / (1 / p + 1 / q + 1 / r); return {f, i1: (a - f) / p, i2: (b - f) / q, i3: f / r}; },
+  init() { this.k = P.e10m; this.p = [0, 0, 0]; },
+  step(dt) { this.k += (P.e10m - this.k) * Math.min(1, dt * 2.5); const s = this.st(); [s.i1, s.i2, s.i3].forEach((v, i) => { this.p[i] = (this.p[i] + v * dt * .9) % 1000; }); },
+  draw() {
+    const s = this.st(), h = .36 * this.k, X = 6.2, Z = 3.4, pt = (x, z, f) => [x, f * h - 1.4 * this.k, z], plus = p => { spheres.add(p[0], p[1] + .12, p[2], .13, ...YEL, .8); glows.add(p[0], p[1] + .12, p[2], .42, ...YEL, .5); };
+    if (this.k > .02) { for (let i = -7; i <= 7; i++) tubes.add([i, -1.42, -4.4], [i, -1.42, 4.4], .012, [.3, .38, .5], .3 * this.k); for (let i = -4; i <= 4; i++) tubes.add([-7.4, -1.42, i * 1.1], [7.4, -1.42, i * 1.1], .012, [.3, .38, .5], .3 * this.k); }
+    const A = pt(0, -Z, s.f), B = pt(0, Z, 0), side = (sx, e, i, R, n, q) => {
+      const a = pt(sx * X, Z, 0), b1 = pt(sx * X, 2.5, 0), b2 = pt(sx * X, .7, e), r1 = pt(sx * X, 0, e), r2 = pt(sx * X, -2.6, s.f), c = pt(sx * X, -Z, s.f);
+      wire([B, a, b1]); wire([b2, r1]); wire([r2, c, A]); battery(b1, b2, 'ε' + n + ' = ' + un('V', 'В', 1)(e), [sx * 1.9, .5, 0]); resistor(r1, r2, 'R' + n + ' = ' + ohm(R), {off: [sx * 1.9, .5, 0], g: Math.min(.8, i * i * R / 60)});
+      run([B, a, b1, b2, r1, r2, c, A], this.p[q], {gap: 1.1, f: plus});
+      if (Math.abs(i) > .005) { const m = midp(c, A, .4), d = Math.sign(i) * -sx; arrow(vadd(m, [-d * .9, .5, 0]), [d * 1.8, 0, 0], .07, GRN, .6); label('I' + n + ' = ' + amp(Math.abs(i)), vadd(m, [0, 1.15, 0]), .5, cF); }
+      if (this.k > .3) for (const p of [b2, c]) if (p[1] > -1.2) tubes.add(p, [p[0], -1.42, p[2]], .016, WHT, .5);
+    };
+    side(-1, P.e10a, s.i1, P.e10p, '₁', 0); side(1, P.e10b, s.i2, P.e10q, '₂', 1);
+    const m1 = pt(0, -1.9, s.f), m2 = pt(0, 1.9, 0); wire([A, m1]); wire([m2, B]); resistor(m1, m2, 'R₃ = ' + ohm(P.e10r), {off: [1.6, .7, 0], g: Math.min(.8, s.i3 * s.i3 * P.e10r / 60)});
+    run([A, m1, m2, B], this.p[2], {gap: 1.1, f: plus}); if (s.i3 > .005) { arrow(vadd(m2, [-.6, .25, 0]), [0, 0, 1.3], .07, GRN, .6); label('I₃ = ' + amp(s.i3), vadd(m2, [-2, .5, .6]), .5, cF); }
+    for (const [p, n] of [[A, 'A'], [B, 'B']]) { spheres.add(p[0], p[1], p[2], .26, 1, .85, .4, .5); label(n, vadd(p, [0, .75, 0]), .65, cY); }
+    if (this.k > .3) { tubes.add(A, [0, -1.42, -Z], .02, WHT, .6); label('φ(A) = ' + si(s.f, uV), vadd(A, [0, 1.9, 0]), .6, cY); }
+  },
+  hud() { const s = this.st(), f = v => amp(v); return ['I₃ = ' + f(s.i3), 'I₁ = ' + f(s.i1) + ',  I₂ = ' + f(s.i2)]; },
+  cap() {
+    const s = this.st(), v = x => fmt(x, 2).replace('-', '−');
+    return {q: P.e10m ? T2('Savol: konturni aylanib chiqib, boshlangan balandlikka qaytish nimani bildiradi?', 'Вопрос: что означает возвращение на исходную высоту после обхода контура?') : T2('Savol: ε₂ ni kamaytiring. Qachon ikkinchi manba tokni teskari oʻtkaza boshlaydi?', 'Вопрос: уменьшайте ε₂. Когда ток через второй источник потечёт обратно?'),
+      a: P.e10m ? T2('Bu ikkinchi qoida. Manba zaryadni potensial boʻyicha yuqoriga koʻtaradi, rezistorda u pastga tushadi. Boshlangʻich nuqtaga qaytganda balandlik oʻzgarmaydi: ε lar yigʻindisi IR lar yigʻindisiga teng. Suv nasosi va sharsharaga oʻxshaydi.', 'Это второе правило. Источник поднимает заряд по потенциалу вверх, в резисторе он спускается. При возврате в исходную точку высота та же: сумма ε равна сумме IR. Похоже на насос и водопад.')
+        : T2('ε₂ tugun potensiali φ(A) dan kichik boʻlganda. Unda birinchi manba ikkinchisini zaryadlaydi, I₂ manfiy chiqadi. Birinchi qoida: tugunga kirgan toklar yigʻindisi chiqqan tokka teng, I₁ + I₂ = I₃, chunki zaryad tugunda yigʻilib qolmaydi.', 'Когда ε₂ станет меньше потенциала узла φ(A). Тогда первый источник заряжает второй, и I₂ получается отрицательным. Первое правило: сумма входящих токов равна выходящему, I₁ + I₂ = I₃, так как заряд в узле не накапливается.'),
+      nums: [[T2('Tugun A', 'Узел A'), 'I₁ + I₂ = I₃:  ' + v(s.i1) + ' + ' + (s.i2 < 0 ? '(' + v(s.i2) + ')' : v(s.i2)) + ' = ' + v(s.i3)], [T2('Chap kontur', 'Левый контур'), 'ε₁ = I₁R₁ + I₃R₃:  ' + v(s.i1 * P.e10p) + ' + ' + v(s.f) + ' = ' + v(P.e10a)], [T2('Oʻng kontur', 'Правый контур'), 'ε₂ = I₂R₂ + I₃R₃:  ' + (s.i2 < 0 ? '(' + v(s.i2 * P.e10q) + ')' : v(s.i2 * P.e10q)) + ' + ' + v(s.f) + ' = ' + v(P.e10b)], ['φ(A)', 'I₃R₃ = ' + si(s.f, uV)], [T2('Eslatma', 'Примечание'), T2('sariq nuqtalar — tok yoʻnalishi (musbat zaryad yoʻnalishi), φ(B) = 0 deb olingan, manbalarning ichki qarshiligi R₁ va R₂ ga kiritilgan.', 'жёлтые точки — направление тока (движение положительного заряда), φ(B) принят за 0, внутренние сопротивления включены в R₁ и R₂.')]]};
+  }
+}));
+
+scene('el11', 'el', 11, ['Joul–Lens qonuni', 'Закон Джоуля–Ленца'], eS({
+  w: 21, get view() { return P.e11m === 2 ? {yaw: .3, pitch: -.16, d: 10, tgt: [1.4, .1, 0]} : {yaw: .2, pitch: -.14, d: 10.2, tgt: [.4, -.1, 0]}; },
+  groups: [{id: 'e11m', opts: [['Ketma-ket', 'Последовательно'], ['Parallel', 'Параллельно'], ['Choynak', 'Чайник']]}],
+  ctrls: [['e11a', ['R₁', 'R₁'], 1, 20, .5, un('Ω', 'Ом', 1), 4, () => P.e11m < 2], ['e11b', ['R₂', 'R₂'], 1, 20, .5, un('Ω', 'Ом', 1), 12, () => P.e11m < 2], ['e11U', ['Kuchlanish U', 'Напряжение U'], 1, 24, 1, volt, 12, () => P.e11m < 2], ['e11R', ['Isitgich qarshiligi', 'Сопротивление нагревателя'], 20, 100, 1, un('Ω', 'Ом'), 24, () => P.e11m === 2], ['e11w', ['Suv massasi', 'Масса воды'], .5, 2, .1, un('kg', 'кг', 1), 1.5, () => P.e11m === 2]],
+  st() { const U = P.e11U, a = P.e11a, b = P.e11b; if (P.e11m === 2) { const W = 220 * 220 / P.e11R; return {W, I: 220 / P.e11R, t: 4200 * P.e11w * 80 / (.9 * W)}; } if (P.e11m === 0) { const I = U / (a + b); return {i1: I, i2: I, p1: I * I * a, p2: I * I * b}; } return {i1: U / a, i2: U / b, p1: U * U / a, p2: U * U / b}; },
+  init() { this.reset(); },
+  reset() { this.h = [0, 0]; this.p = [0, 0]; this.T = 20; this.tm = 0; this.b = Array.from({length: 46}, () => ({p: [rnd(-1.8, 1.8), rnd(-1.8, 2), rnd(-1.8, 1.8)], v: rnd(.8, 1.6)})); },
+  onParam(id) { if (id === 'e11m' || P.e11m === 2 && id !== 'speed') this.reset(); },
+  step(dt) {
+    const s = this.st();
+    if (P.e11m === 2) { this.p[0] += dt * s.I * .5; if (this.T < 100) { this.tm += dt * 40; this.T = Math.min(100, 20 + 80 * this.tm / s.t); } else if ((this.h[1] += dt) > 5) this.reset(); for (const b of this.b) { b.p[1] += b.v * dt * (.3 + 2 * smooth(70, 100, this.T)); if (b.p[1] > 2) { b.p = [rnd(-1.6, 1.6), -1.8, rnd(-1.6, 1.6)]; } } return; }
+    [s.p1, s.p2].forEach((w, i) => { this.h[i] += (w / (w + 25) - this.h[i]) * Math.min(1, dt * .9); }); this.p[0] += dt * clamp(s.i1 * 1.3, .1, 7); this.p[1] += dt * clamp(s.i2 * 1.3, .1, 7);
+  },
+  // Rezistor ichi: panjara issiqlikdan tebranadi, elektronlar orasidan o'tadi
+  block(C, L, k, ph, n) {
+    const c = heat(.5 + k * .5), t = simT, A = .03 + .2 * k, col = mix3([.7, .55, .45], c, k);
+    for (let i = 0; i < L * 2 / .9; i++) for (let j = -1; j <= 1; j++) for (let q = -1; q <= 1; q++) { const u = i * 9 + j * 3 + q; spheres.add(C[0] - L + .45 + i * .9 + A * Math.sin(12 * t + u), C[1] + j * .8 + A * Math.sin(13 * t + 2 * u), C[2] + q * .8 + A * Math.sin(11 * t + 3 * u), .25, ...col, k * .8); }
+    if (k > .05) for (let i = 0; i < 5; i++) glows.add(C[0] - L + (i + .5) * L * .4, C[1], C[2], 3, 1, .4, .12, .5 * k * k);
+    cage([C[0] - L, C[1] - 1.1, C[2] - 1.1], [C[0] + L, C[1] + 1.1, C[2] + 1.1], {pad: .05, a: .04, c: mix3([.5, .6, .75], [1, .5, .25], k)});
+    for (let i = 0; i < 7; i++) { const y = hsh(i, 41) * 1.5 - .75, z = hsh(i, 42) * 1.5 - .75, x = C[0] + L - ((ph + i * 2 * L / 7) % (2 * L)); electron([x, C[1] + y + .12 * Math.sin(x * 5 + i), C[2] + z + .12 * Math.cos(x * 4 + i)], .11, .6); }
+  },
+  draw() {
+    const s = this.st();
+    if (P.e11m === 2) {
+      const T = this.T, k = (T - 20) / 80, h = 1.4 + P.e11w * .95, C = [-1.4, -.2, 0], y0 = -2.4;
+      glas(G.cyl(), xf([C[0], y0 + h / 2 + .1, 0], [h / 2, 2.3, 2.3], qAx([0, 0, 1], Math.PI / 2)), [.25 + .4 * k, .55 - .1 * k, .95 - .4 * k, .3]); glas(G.cyl(), xf([C[0], .3, 0], [2.8, 2.5, 2.5], qAx([0, 0, 1], Math.PI / 2)), [.8, .9, 1, .07]);
+      const pts = Array.from({length: 97}, (_, i) => { const a = i / 24 * TAU; return [C[0] + (1.5 - i * .009) * Math.cos(a), y0 + .55, (1.5 - i * .009) * Math.sin(a)]; }), g = Math.min(1, s.W / 2200);
+      for (let i = 0; i < 96; i++) tubes.add(pts[i], pts[i + 1], .09, mix3([.6, .5, .45], [1, .38, .14], g), .3 + .6 * g); glows.add(C[0], y0 + .6, 0, 4.4, 1, .4, .12, .55 * g); wire([pts[0], [C[0] + 3.2, y0 + .55, 0], [C[0] + 3.2, -4, 0], [3.4, -4, 0]], .07); wire([pts[96], [C[0] + 3, y0 + .25, .5], [C[0] + 3, -3.6, .5], [3.4, -3.6, .5]], .07); run([[3.4, -4, 0], [C[0] + 3.2, -4, 0], [C[0] + 3.2, y0 + .55, 0], pts[0]], this.p[0], {gap: .7}); label('220 ' + T2('V', 'В') + ' ~', [4.6, -3.8, 0], .55, cY);
+      const hot = smooth(40, 100, T); for (const b of this.b) { const y = y0 + .6 + (b.p[1] + 1.8) / 3.8 * (h - .6), r = .05 + .16 * smooth(85, 100, T) * (b.p[1] + 1.8) / 3.8; if (T > 80) spheres.add(C[0] + b.p[0], y, b.p[2], r, .8, .92, 1, .25); else glows.add(C[0] + b.p[0], y, b.p[2], .3, .5 + .5 * hot, .6, 1 - .6 * hot, .35); }
+      if (T > 97) for (let i = 0; i < 18; i++) { const f = (simT * .4 + i / 18) % 1; glows.add(C[0] + Math.sin(i * 7) * 1.6 * (1 - f * .3), y0 + h + .3 + f * 3, Math.cos(i * 5) * 1.6, 1.1 + f, .75, .82, .9, .22 * (1 - f)); }
+      const X = 3.4, y1 = -1.8; tubes.add([X, y1, 0], [X, y1 + 5, 0], .2, [.25, .3, .36], .1); tubes.add([X, y1, .1], [X, y1 + .3 + 4.4 * k, .1], .15, [1, .4, .25], .6); spheres.add(X, y1 - .15, 0, .36, 1, .4, .25, .4); label(fmt(T) + ' °C', [X + 1.5, y1 + .3 + 4.4 * k, 0], .75, '#ff8a78');
+      const mm = Math.floor(this.tm / 60), ss = Math.floor(this.tm % 60); label('t = ' + mm + T2(' min ', ' мин ') + String(ss).padStart(2, '0') + T2(' s', ' с'), [C[0], 4.1, 0], .65, cY); label('P = U²/R = ' + watt(s.W), [6.6, -1.2, 0], .55, cF);
+      return;
+    }
+    const ser = P.e11m === 0, A = ser ? [-3.7, 1.4, 0] : [0, 3.1, 0], B = ser ? [3.7, 1.4, 0] : [0, -.3, 0], L = 2.7, b = -3.9, W = ser ? 7.2 : 5.2;
+    battery([1.1, b, 0], [-1.1, b, 0], 'U = ' + volt(P.e11U), [0, .95, 0]);
+    if (ser) { wire([[-1.1, b, 0], [-W, b, 0], [-W, 1.4, 0], [A[0] - L, 1.4, 0]]); wire([[A[0] + L, 1.4, 0], [B[0] - L, 1.4, 0]]); wire([[B[0] + L, 1.4, 0], [W, 1.4, 0], [W, b, 0], [1.1, b, 0]]); }
+    else { wire([[-1.1, b, 0], [-W, b, 0], [-W, 3.1, 0], [-L, 3.1, 0]]); wire([[-W, -.3, 0], [-L, -.3, 0]]); wire([[L, 3.1, 0], [W, 3.1, 0], [W, b, 0], [1.1, b, 0]]); wire([[L, -.3, 0], [W, -.3, 0]]); }
+    this.block(A, L, this.h[0], this.p[0]); this.block(B, L, this.h[1], this.p[1]);
+    const a = ser ? [[A, [0, 1.8, 0]], [B, [0, 1.8, 0]]] : [[A, [W + 1.9, .5, 0]], [B, [W + 1.9, .5, 0]]];
+    label('R₁ = ' + ohm(P.e11a), vadd(A, a[0][1]), .5, cY); label('R₂ = ' + ohm(P.e11b), vadd(B, a[1][1]), .5, cY); const o = ser ? [0, -1.75, 0] : [W + 1.9, -.4, 0]; label('P₁ = ' + watt(s.p1), vadd(A, o), .6, s.p1 >= s.p2 ? '#ff9a5c' : cGR); label('P₂ = ' + watt(s.p2), vadd(B, o), .6, s.p2 >= s.p1 ? '#ff9a5c' : cGR);
+  },
+  hud() { const s = this.st(); return P.e11m === 2 ? ['t = ' + fmt(s.t / 60, 1) + T2(' min', ' мин'), T2('20 °C dan 100 °C gacha', 'от 20 °C до 100 °C')] : ['P₂/P₁ = ' + fmt(s.p2 / s.p1, 2), P.e11m ? 'I₁ = ' + amp(s.i1) + ', I₂ = ' + amp(s.i2) : 'I = ' + amp(s.i1)]; },
+  cap() {
+    const s = this.st(), Q = p => si(p * 60, uJ);
+    if (P.e11m === 0) return {q: T2('Savol: ketma-ket ulanganda qaysi rezistor koʻproq qiziydi?', 'Вопрос: какой резистор греется сильнее при последовательном соединении?'), a: T2('Qarshiligi kattasi: tok bir xil, Q = I²Rt. Panjaraga qarang: elektronlar toʻqnashib, energiyasini ionlarga beradi, ular kuchliroq tebranadi. Lampochka tolasi choʻgʻlanib, ulangan simning sovuq qolishi shundan. Batafsil koʻrinishi — «Mis sim» sahnasida.', 'Тот, у которого сопротивление больше: ток одинаков, Q = I²Rt. Посмотрите на решётку: электроны при столкновениях отдают энергию ионам, и те колеблются сильнее. Поэтому нить лампы раскалена, а провода холодные. Подробнее — в сцене «Медный провод».'), nums: [['Q = I²Rt', T2('I bir xil', 'I одинаков')], [T2('1 minutda ajralgan issiqlik', 'Теплота за 1 минуту'), Q(s.p1) + ';  ' + Q(s.p2)], ['P₁ : P₂ = R₁ : R₂', fmt(s.p1, 2) + ' : ' + fmt(s.p2, 2)]]};
+    if (P.e11m === 1) return {q: T2('Savol: parallel ulanganda nega teskari: kichik qarshilik koʻproq qiziydi?', 'Вопрос: почему при параллельном соединении наоборот: сильнее греется меньшее сопротивление?'), a: T2('Endi kuchlanish bir xil, Q = U²t/R. Kichik qarshilikdan katta tok oʻtadi, tok esa formulada kvadratda. Uydagi asboblar parallel ulanadi, shuning uchun kuchli asbobning qarshiligi kichik boʻladi.', 'Теперь одинаково напряжение, Q = U²t/R. Через меньшее сопротивление идёт больший ток, а ток входит в квадрате. Дома приборы включены параллельно, поэтому у мощного прибора сопротивление маленькое.'), nums: [['Q = U²t/R', T2('U bir xil', 'U одинаково')], [T2('1 minutda ajralgan issiqlik', 'Теплота за 1 минуту'), Q(s.p1) + ';  ' + Q(s.p2)], ['P₁ : P₂ = R₂ : R₁', fmt(s.p1, 1) + ' : ' + fmt(s.p2, 1)]]};
+    return {q: T2('Savol: choynak tezroq qaynashi uchun isitgich qarshiligi katta boʻlishi kerakmi yoki kichik?', 'Вопрос: чтобы чайник закипал быстрее, сопротивление нагревателя должно быть больше или меньше?'), a: T2('Kichik: tarmoq kuchlanishi oʻzgarmaydi, P = U²/R. Lekin juda kichik boʻlsa, tok simlar chidaydigan qiymatdan oshadi va himoya uzadi. Suvni isitishga ketgan issiqlik cmΔT, isitgich bergani ηPt, ikkalasini tenglab vaqtni topamiz.', 'Меньше: напряжение сети постоянно, P = U²/R. Но при слишком малом сопротивлении ток превысит допустимый и сработает защита. На нагрев воды идёт cmΔT, нагреватель даёт ηPt; приравнивая, находим время.'), nums: [['t = cmΔT/(ηP)', fmt(s.t) + T2(' s', ' с')], ['P = U²/R', watt(s.W)], ['I = U/R', amp(s.I)], ['η', '90 %'], [T2('Eslatma', 'Примечание'), T2('vaqt 40 marta tezlashtirilgan, c = 4200 J/(kg·K).', 'время ускорено в 40 раз, c = 4200 Дж/(кг·К).')]]};
+  }
+}));
+
+// Yopiq B chizig'i: p dan boshlab ikki tomonga
+function bLine(F, p, o = {}) {
+  const h = o.h || .3, L = trace(F, p, {h, n: 190, R: 13, stop: (q, i) => i > 12 && dst(q, p) < h});
+  if (dst(L[L.length - 1], p) < h * 1.01) { L.push(p); return L; }
+  const M = trace(F, p, {h, n: 190, R: 13, s: -1}); M.reverse(); M.pop(); const A = M.concat(L); A.h = h; return A;
+}
+
+scene('el12', 'el', 12, ['Magnit maydoni', 'Магнитное поле'], eS({
+  w: 21, get view() { return P.e12m ? {yaw: .4, pitch: -.2, d: 10.4, tgt: [1, .5, 0]} : {yaw: .45, pitch: -.4, d: 10.2, tgt: [1, .2, 0]}; },
+  groups: [{id: 'e12m', opts: [['Toʻgʻri tok', 'Прямой ток'], ['Halqa', 'Виток'], ['Solenoid', 'Соленоид']]}],
+  ctrls: [['e12I', ['Tok kuchi I', 'Сила тока I'], -10, 10, .5, un('A', 'А', 1), 5], ['e12r', ['Masofa r', 'Расстояние r'], 1, 6, .1, cm_(1), 3, () => P.e12m === 0], ['e12x', ['Oʻqdagi nuqta x', 'Точка на оси x'], -8, 8, .1, cm_(1), 0, () => P.e12m > 0], ['e12N', ['Oʻramlar soni N', 'Число витков N'], 5, 24, 1, v => fmt(v), 14, () => P.e12m === 2]],
+  R: 2.6, l: 7,
+  init() { this.bd = this.bd || new Board(); this.ph = 0; },
+  step(dt) { this.ph += dt * P.e12I * .35; },
+  Bx(x) { const I = P.e12I, R = this.R * .01; x *= .01; if (P.e12m === 1) return mu0 * I * R * R / 2 / (R * R + x * x) ** 1.5; const l = this.l * .01, c = s => (x + s * l / 2) / Math.hypot(R, x + s * l / 2); return mu0 * I * P.e12N / l / 2 * (c(1) - c(-1)); },
+  B0() { return P.e12m ? this.Bx(P.e12x) : mu0 * P.e12I / (TAU * P.e12r * .01); },
+  pts() { return P.e12m === 1 ? memoE(this, 'c', 'r', () => Array.from({length: 41}, (_, i) => { const a = i / 40 * TAU; return [0, this.R * Math.cos(a), this.R * Math.sin(a)]; })) : memoE(this, 'c', P.e12N, () => coilPts(-this.l / 2, this.l / 2, this.R, P.e12N)); },
+  lines() {
+    const m = P.e12m; return memoE(this, 'L', m, () => {
+      const p = m === 1 ? this.pts() : coilPts(-this.l / 2, this.l / 2, this.R, 14, 12), seg = p.slice(1).map((q, i) => [p[i], q]), F = q => bSav(seg, q), out = [bLine(F, [0, .02, 0])];
+      for (const [r, n] of m === 1 ? [[1, 6], [1.9, 8]] : [[1.4, 8]]) for (let i = 0; i < n; i++) { const a = (i + .5) / n * TAU; out.push(bLine(F, [0, r * Math.cos(a), r * Math.sin(a)])); }
+      return out;
+    });
+  },
+  draw() {
+    const I = P.e12I, m = P.e12m, s = Math.sign(I), a = Math.min(1, .3 + Math.abs(I) / 10);
+    if (m === 0) {
+      tubes.add([0, -5, 0], [0, 5, 0], .16, CUP, .1); run([[0, 5, 0], [0, -5, 0]], this.ph, {gap: .8, f: p => electron(vadd(p, [.2, 0, 0]), .1, .5)}); if (s) { arrow([-.6, s * -1 + 3, 0], [0, s * 2, 0], .08, YEL, .6); label('I', [-1.2, 3, 0], .65, cY); }
+      if (s) for (const y of [-3, 0, 3]) for (const r of [1.2, 2.2, 3.4, 5]) { const n = 40, L = memoE(this, 'k' + r + y, s, () => { const q = Array.from({length: n + 1}, (_, i) => [r * Math.cos(i / n * TAU), y, -s * r * Math.sin(i / n * TAU)]); q.h = TAU * r / n; return q; }); if (y && r > 3) continue; flow(L, vsc(BF, a), {r: .012 + .03 / r, k: r * 3 + y, ar: .2, v: 5 / r, gap: 5}); }
+      const r = P.e12r; for (let i = 0; i < 8; i++) { const f = i * TAU / 8; needle([r * Math.cos(f), 0, r * Math.sin(f)], s ? [s * Math.sin(f), 0, -s * Math.cos(f)] : [1, 0, 0], .55); }
+      tubes.add([0, 0, 0], [r, 0, 0], .025, YEL, .7); label('r = ' + cm_(1)(r), [r / 2 + .3, .6, 0], .5, cY);
+    } else {
+      const C = this.pts(); for (let i = 0; i + 1 < C.length; i++) tubes.add(C[i], C[i + 1], .11, CUP, .1); run(C, -this.ph, {gap: m === 1 ? 1 : 2.2, f: p => electron(vsc(p, 1).map((v, i) => i ? v * 1.06 : v), .1, .5)});
+      if (s) this.lines().forEach((L, i) => { flow(s > 0 ? L : memoE(this, 'rv' + i, m, () => { const q = L.slice().reverse(); q.h = L.h; return q; }), vsc(BF, a), {r: .02, k: i, v: 2, gap: 5}); });
+      needle([P.e12x, 0, 0], s ? [s, 0, 0] : [0, 0, 1], .8); if (s) { label('N', [s * (m === 1 ? 1.3 : 4.6), m === 1 ? .9 : 1.1, 0], .8, '#ff8a78'); label('S', [-s * (m === 1 ? 1.3 : 4.6), m === 1 ? .9 : 1.1, 0], .8, cNEG); }
+    }
+    const f = m ? x => Math.abs(this.Bx(x)) * 1e6 : r => mu0 * Math.abs(I) / (TAU * Math.max(r, .05) * .01) * 1e6, X = m ? P.e12x : P.e12r, u = m === 2 ? 1e-3 : 1, top = Math.max(1e-3, m ? f(0) : f(1)) * u;
+    this.bd.chart([m, I, X, P.e12N].join(), {...(m ? {x: [-8, 8], xt: [-8, -4, 0, 4, 8]} : {x: [0, 6], xt: [0, 1, 2, 3, 4, 5, 6]}), ...ax_(top), xl: (m ? 'x, ' : 'r, ') + T2('cm', 'см'), yl: 'B, ' + (m === 2 ? T2('mT', 'мТл') : T2('µT', 'мкТл')), leg: [[['B ~ 1/r', T2('oʻq boʻylab', 'вдоль оси'), T2('oʻq boʻylab', 'вдоль оси')][m], cBF]], cur: [[x => f(x) * u, cBF]], dots: [[X, f(X) * u, '#fff']]});
+    board(this.bd, [8.4, 3.5, -1.5], 7, -.3);
+  },
+  hud() { return ['B = ' + si(Math.abs(this.B0()), uTl), T2('Yer maydoni × ', 'поле Земли × ') + fmt(Math.abs(this.B0()) / 5e-5, 1)]; },
+  cap() {
+    const m = P.e12m, N = [['μ₀', '4π·10⁻⁷ ' + T2('H/m', 'Гн/м')], [T2('Yer magnit maydoni', 'Магнитное поле Земли'), '≈ 50 ' + T2('µT', 'мкТл')]];
+    if (m === 0) return {q: T2('Savol: tokning yoʻnalishini almashtirsak, strelkalar nima qiladi?', 'Вопрос: что сделают стрелки, если изменить направление тока?'), a: T2('Hammasi 180° ga buriladi. Magnit chiziqlari tokni aylana boʻylab oʻraydi: oʻng qoʻl bosh barmogʻi tok boʻylab tursa, qolgan barmoqlar B yoʻnalishini koʻrsatadi. Maydon masofaga teskari proporsional kamayadi. Ersted 1820-yilda shu hodisani payqab, elektr va magnetizmni bogʻlagan.', 'Все повернутся на 180°. Магнитные линии охватывают ток окружностями: если большой палец правой руки направить по току, остальные покажут направление B. Поле убывает обратно пропорционально расстоянию. Эрстед заметил это в 1820 году и связал электричество с магнетизмом.'), nums: [[T2('Formula', 'Формула'), 'B = μ₀I/(2πr)'], ...N, [T2('Eslatma', 'Примечание'), T2('Yer maydonining strelkaga taʼsiri koʻrsatilmagan.', 'влияние поля Земли на стрелки не показано.')]]};
+    if (m === 1) return {q: T2('Savol: tokli halqa nega magnitga oʻxshaydi?', 'Вопрос: почему виток с током похож на магнит?'), a: T2('Halqaning har bir boʻlagi maydoni ichkarida bir tomonga qoʻshiladi. Chiziqlar bir tomondan chiqadi (N qutb), ikkinchi tomondan kiradi (S qutb). Atomlarda ham elektronlar shunday kichik toklar hosil qiladi, doimiy magnit shulardan tuzilgan.', 'Поля всех участков витка внутри складываются в одну сторону. Линии выходят с одной стороны (полюс N) и входят с другой (полюс S). В атомах электроны создают такие же маленькие токи, из них и состоит постоянный магнит.'), nums: [[T2('Oʻqda (Bio–Savar–Laplas)', 'На оси (Био–Савар–Лаплас)'), 'B = μ₀IR²/2(R² + x²)³ᐟ²'], [T2('Markazda', 'В центре'), 'B = μ₀I/2R = ' + si(Math.abs(this.Bx(0)), uTl)], ['R', cm_(1)(this.R)], ...N]};
+    return {q: T2('Savol: solenoid ichida chiziqlar nega parallel va zich?', 'Вопрос: почему внутри соленоида линии параллельны и густы?'), a: T2('Qoʻshni oʻramlarning maydonlari ichkarida qoʻshiladi, oralarida va tashqarida bir-birini susaytiradi. Uzun solenoid ichida maydon deyarli bir jinsli: B = μ₀nI, bu yerda n = N/l. MRT apparatidagi oʻta oʻtkazuvchan solenoid 1,5–3 T beradi.', 'Поля соседних витков внутри складываются, а между витками и снаружи ослабляют друг друга. Внутри длинного соленоида поле почти однородно: B = μ₀nI, где n = N/l. Сверхпроводящий соленоид томографа даёт 1,5–3 Тл.'), nums: [[T2('Uzun solenoid', 'Длинный соленоид'), 'B = μ₀NI/l = ' + si(mu0 * P.e12N * Math.abs(P.e12I) / this.l * 100, uTl)], [T2('Shu solenoid markazida', 'В центре этого соленоида'), si(Math.abs(this.Bx(0)), uTl) + T2(' (kalta boʻlgani uchun kichikroq)', ' (меньше, так как он короткий)')], ['l, R', cm_(0)(this.l) + ', ' + cm_(1)(this.R)], ...N]};
+  }
+}));
+
+// ================================================================ ELEKTR VA MAGNETIZM: 13–18-mavzular
+// Oxirgi T soniyadagi qiymatlar: grafik real vaqtda chiziladi
+class Hist {
+  constructor(T = 6) { this.T = T; this.clear(); }
+  clear() { this.a = []; this.t = 0; }
+  add(dt, ...v) { this.t += dt; this.a.push([this.t, ...v]); while (this.a[0][0] < this.t - this.T - .1) this.a.shift(); }
+  f(i, k = 1) { const a = this.a, t0 = this.t - this.T; return x => { const t = t0 + x; if (!a.length || t < a[0][0]) return 0; let l = 0, r = a.length - 1; while (l < r) { const m = l + r >> 1; a[m][0] < t ? l = m + 1 : r = m; } return a[l][i] * k; }; }
+  get key() { return Math.floor(this.t * 24); }
+}
+const ring = (C, r, u, w, n = 40) => { const L = Array.from({length: n + 1}, (_, i) => vadd(vadd(C, u, r * Math.cos(i / n * TAU)), w, r * Math.sin(i / n * TAU))); L.h = TAU * r / n; return L; };
+const tesla = v => si(v, uTl), newt = v => si(v, uN_);
+const mark = (p, out, c = BF, r = .16) => { if (out) { spheres.add(p[0], p[1], p[2], r * .55, ...c, .6); } else { tubes.add(vadd(p, [-r, -r, 0]), vadd(p, [r, r, 0]), .025, c, .6); tubes.add(vadd(p, [-r, r, 0]), vadd(p, [r, -r, 0]), .025, c, .6); } };
+
+scene('el13', 'el', 13, ['Amper kuchi', 'Сила Ампера'], eS({
+  w: 21, get view() { return [{yaw: .55, pitch: -.18, d: 10.2, tgt: [.6, .4, 0]}, {yaw: .3, pitch: -.18, d: 10, tgt: [.6, .1, 0]}, {yaw: .4, pitch: -.3, d: 10, tgt: [0, .1, 0]}][P.e13m]; },
+  groups: [{id: 'e13m', opts: [['Magnitdagi sim', 'Провод в магните'], ['Parallel toklar', 'Параллельные токи'], ['Motor ramkasi', 'Рамка мотора']]}],
+  ctrls: [['e13I', ['Tok kuchi I', 'Сила тока I'], -10, 10, .5, un('A', 'А', 1), 5, () => P.e13m !== 1], ['e13B', ['Induksiya B', 'Индукция B'], 0, 1, .05, un('T', 'Тл', 2), .5, () => P.e13m !== 1], ['e13a', ['B va sim orasidagi burchak', 'Угол между B и проводом'], 0, 90, 5, v => fmt(v) + '°', 90, () => P.e13m === 0],
+    ['e13d', ['Oraliq d', 'Расстояние d'], 1, 10, .5, cm_(1), 4, () => P.e13m === 1], ['e13p', ['I₁', 'I₁'], -50, 50, 5, un('A', 'А'), 30, () => P.e13m === 1], ['e13q', ['I₂', 'I₂'], -50, 50, 5, un('A', 'А'), 30, () => P.e13m === 1]],
+  l: .1, m: .05, S: 2e-3, N: 50,
+  F() { return P.e13m === 1 ? mu0 * P.e13p * P.e13q / (TAU * P.e13d * .01) : P.e13I * P.e13B * this.l * Math.sin(P.e13a * rad); },
+  init() { this.reset(); },
+  reset() { this.th = 0; this.w1 = 0; this.ph = 0; this.fi = .6; this.om = 0; this.bd1 = 0; this.p1 = 0; this.p2 = 0; },
+  onParam(id) { if (id === 'e13m') this.reset(); },
+  step(dt) {
+    this.ph += dt * P.e13I * .5; this.p1 += dt * P.e13p * .07; this.p2 += dt * P.e13q * .07;
+    if (P.e13m === 0) { const k = this.F() / (this.m * 9.8); this.w1 += (-9 * Math.sin(this.th) + 9 * k * Math.cos(this.th) - 1.5 * this.w1) * dt; this.th += this.w1 * dt; }
+    else if (P.e13m === 1) this.bd1 += (clamp(this.F() / .02, -1, 1) * .9 - this.bd1) * Math.min(1, dt * 3);
+    else { const M = P.e13I * P.e13B * 1.6 * Math.abs(Math.sin(this.fi)); this.om += (M - this.om * .7) * dt; this.fi += this.om * dt; }
+  },
+  draw() {
+    const m = P.e13m, I = P.e13I, s = Math.sign(I);
+    if (m === 0) {
+      // B yz tekislikda, sim z bo'ylab: kuch doim x bo'ylab
+      const b = P.e13a * rad, d = [0, Math.sin(b), Math.cos(b)], q = qAx([1, 0, 0], Math.PI / 2 - b), H = 2.7, th = this.th, Y = 4.4, Lp = 4.4, C = [-Lp * Math.sin(th), Y - Lp * Math.cos(th), 0];
+      glas(G.box(), xf(vsc(d, -H), [4.2, .22, 1.7], q), [.95, .3, .25, .4]); glas(G.box(), xf(vsc(d, H), [4.2, .22, 1.7], q), [.3, .5, 1, .4]);
+      label('N', vadd(vsc(d, -H), [4.7, 0, 0]), .8, '#ff8a78'); label('S', vadd(vsc(d, H), [4.7, 0, 0]), .8, cNEG);
+      if (P.e13B) for (let i = 0; i < 7; i++) for (let j = -1; j <= 1; j++) { const o = vadd([-3.6 + i * 1.2, 0, 0], qrot(q, [0, 0, j * 1.1])); flow(straight(vadd(o, d, -H + .3), vadd(o, d, H - .3), 10), vsc(BF, .35 + .65 * P.e13B), {k: i + j * 3, r: .018, g: .4}); }
+      tubes.add([0, Y, -2.6], [0, Y, 2.6], .1, STL, .1); for (const z of [-2.3, 2.3]) tubes.add([0, Y, z], [C[0], C[1], z], .035, CUP, .2);
+      const A = vadd(C, [0, 0, -2.3]), B = vadd(C, [0, 0, 2.3]); tubes.add(A, B, .15, CUP, .15); run([vadd(B, [0, .2, 0]), vadd(A, [0, .2, 0])], this.ph, {gap: .55, r: .1});
+      if (s) { arrow(vadd(C, [0, -.45, -s * 1.1]), [0, 0, s * 2.2], .07, YEL, .6); label('I', vadd(C, [0, -.6, s * 1.6]), .6, cY); }
+      const F = this.F(); if (Math.abs(F) > 1e-4) { const l = clamp(F * 6, -4, 4); arrow(C, [-l, 0, 0], .11, GRN, .7); label('F', vadd(C, [-l - Math.sign(l) * .5, .1, 0]), .7, cF); }
+      arrow(C, [0, -1.4, 0], .06, [.8, .8, .85], .4); label('mg', vadd(C, [.5, -1.6, 0]), .45, cGR); return;
+    }
+    if (m === 1) {
+      const d = P.e13d * .62 / 2 + .3, dir = Math.sign(this.F()), wr = (x, sg) => { const L = Array.from({length: 25}, (_, i) => { const y = -4 + i / 3; return [x + sg * this.bd1 * Math.min(1, d) * Math.cos(y / 8 * Math.PI), y, 0]; }); L.h = 1 / 3; return L; }, A = wr(-d, 1), B = wr(d, -1);
+      for (const [L, I, p, x, n, k] of [[A, P.e13p, this.p1, -d, '₁', -1], [B, P.e13q, this.p2, d, '₂', 1]]) {
+        for (let i = 0; i < 24; i++) tubes.add(L[i], L[i + 1], .14, CUP, .1); run(L.map(v => vadd(v, [0, 0, .22])), -p, {gap: .8, r: .1}); const g = Math.sign(I); if (g) { arrow([x + k * 1, -1 * g + 2.2, 0], [0, 2 * g, 0], .08, YEL, .6); } label('I' + n + ' = ' + un('A', 'А')(I), [x + k * 2.2, 2.4, 0], .5, cY);
+        if (g) for (const r of [1.1, 2, 3.1]) { const a = Math.abs(I) / 50; flow(ring([x, -1.4, 0], r, [1, 0, 0], [0, 0, -g], 36), vsc(BF, .3 + .7 * a), {r: .02, g: .4, k: r, ar: .3, v: 2, gap: 3}); }
+      }
+      if (dir) for (const [L, sg] of [[A, 1], [B, -1]]) { const l = clamp(Math.abs(this.F()) / .0045 * 1.2, .6, 3) * dir * sg; arrow(vadd(L[12], [Math.sign(l) * .2, 0, 0]), [l, 0, 0], .1, GRN, .7); label('F', vadd(L[12], [l + Math.sign(l) * .6, .5, 0]), .6, cF); }
+      return;
+    }
+    const f = this.fi, w = 2.1, h = 2.2, u = [Math.sin(f), 0, Math.cos(f)], P1 = (a, b) => vadd([0, b * h, 0], u, a * w), com = Math.sin(f) >= 0 ? 1 : -1; // kollektor tokni yarim aylanishda almashtiradi
+    for (const [x, c, n, k] of [[-5.2, [.9, .25, .22], 'N', '#ff8a78'], [5.2, [.25, .42, .92], 'S', cNEG]]) { boxAt([x, 0, 0], [1, 2.6, 1.9], c, .1); label(n, [x, 3.3, 0], .9, k); }
+    if (P.e13B) for (let i = 0; i < 12; i++) flow(straight([-4.1, -1.9 + (i % 4) * 1.25, (Math.floor(i / 4) - 1) * 1.4], [4.1, -1.9 + (i % 4) * 1.25, (Math.floor(i / 4) - 1) * 1.4], 14), vsc(BF, .3 + .7 * P.e13B), {k: i, r: .015, g: .35});
+    const fr = [P1(-.12, -1), P1(-1, -1), P1(-1, 1), P1(1, 1), P1(1, -1), P1(.12, -1)]; wire(fr, .13); run(fr, this.ph * com, {gap: .8, r: .12});
+    tubes.add([0, h, 0], [0, 3.6, 0], .1, STL, .2); tubes.add([0, -h, 0], [0, -4.2, 0], .1, STL, .2); for (const a of [-1, 1]) { const g = qAx([0, 1, 0], f - Math.PI / 2 + (a > 0 ? 0 : Math.PI)); solid(G.box(), xf(vadd([0, -3.2, 0], u, a * .32), [.13, .45, .4], g), [...CUP, 1], .2); } boxAt([-.95, -3.2, 0], [.3, .2, .2], DRK); boxAt([.95, -3.2, 0], [.3, .2, .2], DRK);
+    if (I && P.e13B) for (const a of [-1, 1]) { const p = P1(a, 0), k = s * a * clamp(Math.abs(I) * P.e13B * .45, .4, 2.6) * com; arrow(p, [0, 0, -k], .1, GRN, .7); label('F', vadd(p, [0, .5, -k * 1.15]), .6, cF); }
+  },
+  M() { return this.N * Math.abs(P.e13I) * P.e13B * this.S; },
+  hud() { const F = this.F(); if (P.e13m === 0) return ['F = ' + newt(Math.abs(F)), T2('ogʻish burchagi ', 'угол отклонения ') + fmt(Math.atan(Math.abs(F) / this.m / 9.8) / rad) + '°']; if (P.e13m === 1) return ['F/l = ' + si(Math.abs(F), ['N/m', 'Н/м']), !F ? T2('kuch yoʻq', 'силы нет') : F > 0 ? T2('tortishadi', 'притягиваются') : T2('itarishadi', 'отталкиваются')]; return ['M(max) = ' + si(this.M(), ['N·m', 'Н·м']), fmt(Math.abs(this.om) / TAU, 1) + T2(' aylanish/s (ekranda)', ' об/с (на экране)')]; },
+  cap() {
+    if (P.e13m === 0) return {q: T2('Savol: tok yoki maydon yoʻnalishini almashtirsak nima boʻladi? Burchak 0° boʻlsa-chi?', 'Вопрос: что будет, если сменить направление тока? А если угол равен 0°?'), a: T2('Sim teskari tomonga ogʻadi. Kuch simdagi harakatlanuvchi elektronlarga taʼsir qiladigan Lorens kuchlarining yigʻindisi: elektronlar chetga itariladi va simni oʻzi bilan tortadi. Sim maydonga parallel boʻlsa (0°), kuch yoʻq. Yoʻnalishi: chap qoʻl qoidasi.', 'Провод отклонится в другую сторону. Сила Ампера — это сумма сил Лоренца на движущиеся электроны: их толкает вбок, и они увлекают провод. Если провод параллелен полю (0°), силы нет. Направление — правило левой руки.'), nums: [[T2('Formula', 'Формула'), 'F = BIl·sinα'], ['l', cm_(0)(10)], ['m', un('g', 'г')(50)], ['tgθ = F/mg', fmt(Math.abs(this.F()) / this.m / 9.8, 2)]]};
+    if (P.e13m === 1) return {q: T2('Savol: bir tomonga oqayotgan toklar tortishadimi yoki itarishadi?', 'Вопрос: токи одного направления притягиваются или отталкиваются?'), a: T2('Tortishadi. Birinchi sim ikkinchisi turgan joyda B₁ maydon hosil qiladi, bu maydon ikkinchi simga BIl kuch bilan taʼsir qiladi. Toklar qarama-qarshi boʻlsa, itarishadi. Zaryadlar bilan adashtirmang: bir xil zaryadlar itarishadi, bir xil toklar tortishadi. Elektr uzatish shinalari qisqa tutashuvda shu kuchdan egilib ketadi.', 'Притягиваются. Первый провод создаёт поле B₁ в месте второго, и оно действует на второй ток. Токи противоположных направлений отталкиваются. Не путайте с зарядами: одинаковые заряды отталкиваются, а одинаковые токи притягиваются. При коротком замыкании шины гнутся от этой силы.'), nums: [[T2('Formula', 'Формула'), 'F/l = μ₀I₁I₂/(2πd)'], ['B₁', tesla(mu0 * Math.abs(P.e13p) / (TAU * P.e13d * .01))], [T2('Eslatma', 'Примечание'), T2('egilish kuchaytirib koʻrsatilgan.', 'изгиб показан преувеличенно.')]]};
+    return {q: T2('Savol: ramka nega yarim aylanishda toʻxtab qolmaydi?', 'Вопрос: почему рамка не останавливается через пол-оборота?'), a: T2('Ramka tekisligi maydonga tik boʻlganda moment nolga teng, lekin u inersiya bilan oʻtib ketadi, kollektor esa shu paytda tokni teskari ulaydi. Shuning uchun moment doim bir tomonga aylantiradi. Barcha oʻzgarmas tok motorlari shunday ishlaydi.', 'Когда плоскость рамки перпендикулярна полю, момент равен нулю, но рамка проскакивает по инерции, а коллектор в этот миг меняет направление тока. Поэтому момент всегда крутит в одну сторону. Так устроены моторы постоянного тока.'), nums: [[T2('Formula', 'Формула'), 'M = NBIS·sinφ'], ['N', fmt(this.N)], ['S', un('cm²', 'см²')(this.S * 1e4)], ['M(max)', si(this.M(), ['N·m', 'Н·м'])]]};
+  }
+}));
+
+scene('el14', 'el', 14, ['Lorens kuchi', 'Сила Лоренца'], eS({
+  w: 21, get view() { return [{yaw: .62, pitch: -.2, d: 10.4, tgt: [0, .4, 0]}, {yaw: .3, pitch: -.72, d: 10, tgt: [0, -.4, 0]}, {yaw: .2, pitch: -.12, d: 10, tgt: [0, .6, 0]}][P.e14m]; },
+  groups: [{id: 'e14m', opts: [['Aylana va spiral', 'Окружность и спираль'], ['Siklotron', 'Циклотрон'], ['Mass-spektrometr', 'Масс-спектрометр']]}, {id: 'e14p', on: () => P.e14m === 0, opts: [['Elektron', 'Электрон'], ['Proton', 'Протон'], ['α-zarra', 'α-частица']]}],
+  ctrls: [['e14a', ['v va B orasidagi burchak', 'Угол между v и B'], 0, 90, 1, v => fmt(v) + '°', 75, () => P.e14m === 0], ['e14v', ['Tezlik v', 'Скорость v'], 5, 15, .5, v => fmt(v, 1) + '·10⁶ ' + T2('m/s', 'м/с'), 10, () => P.e14m === 0], ['e14B', ['Induksiya B', 'Индукция B'], 5, 20, .5, un('mT', 'мТл', 1), 10, () => P.e14m === 0],
+    ['e14C', ['Induksiya B', 'Индукция B'], .5, 2, .05, un('T', 'Тл', 2), 1.5, () => P.e14m === 1], ['e14U', ['Tezlatuvchi kuchlanish', 'Ускоряющее напряжение'], .5, 2, .05, un('kV', 'кВ', 2), 1, () => P.e14m === 2], ['e14D', ['Induksiya B', 'Индукция B'], .1, .25, .005, un('T', 'Тл', 3), .1, () => P.e14m === 2]],
+  pt() { return [{m: mE, q: -1, n: 'e⁻', c: NEG}, {m: mP, q: 1, n: 'p⁺', c: POS}, {m: 6.6447e-27, q: 2, n: 'α', c: [1, .6, .25]}][P.e14p]; },
+  st() { const p = this.pt(), v = P.e14v * 1e6, B = P.e14B * 1e-3, a = P.e14a * rad, q = Math.abs(p.q) * qE; return {r: p.m * v * Math.sin(a) / (q * B), T: TAU * p.m / (q * B), F: q * v * B * Math.sin(a), h: v * Math.cos(a) * TAU * p.m / (q * B)}; },
+  init() { this.reset(); },
+  reset() { this.t = 0; },
+  onParam(id) { if (id === 'e14m' || id === 'e14p') this.reset(); },
+  step(dt) { this.t += dt; },
+  rn(m) { return Math.sqrt(2 * m * 1.66054e-27 * P.e14U * 1000 / qE) / P.e14D; },
+  draw() {
+    const m = P.e14m, t = this.t;
+    if (m === 0) {
+      const p = this.pt(), a = P.e14a * rad, R = 2 * P.e14v / 10 * 10 / P.e14B * Math.sin(a), w = 3 * P.e14B / 10 * -Math.sign(p.q), vx = 6 * P.e14v / 10 * Math.cos(a), T = vx > .15 ? 15.5 / vx : 1e9, s = t % T, X = vx > .15 ? -7.8 : 0;
+      for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) { if (i % 3 === 1 && j === 1 && R < 2) continue; flow(straight([-8.4, -3 + (i % 3) * 3, -3.4 + j * 3.4], [8.4, -3 + (i % 3) * 3, -3.4 + j * 3.4], 20), vsc(BF, .3 + P.e14B / 40), {k: i * 3 + j, r: .013, g: .3, gap: 6}); if (i > 2) break; }
+      label('B', [8.9, 3, 0], .8, cBF);
+      const at = u => { const f = w * u; return [X + vx * u, R * Math.cos(f), R * Math.sin(f)]; }, n = 170, st = .035;
+      for (let i = 0; i < n; i++) { const u = s - i * st, k = 1 - i / n; if (u < st) break; tubes.add(at(u - st), at(u), .035, vsc(p.c, .3 + .7 * k), .6 * k); }
+      const q = at(s), f = w * s, V = [vx, -R * w * Math.sin(f), R * w * Math.cos(f)]; if (p.q < 0) electron(q, .22, 1); else chg(q, 1, p.q > 1 ? .4 : .32, false);
+      if (R > .05) { arrow(q, [0, -Math.cos(f) * Math.min(R * .9, 1.8), -Math.sin(f) * Math.min(R * .9, 1.8)], .08, GRN, .7); label('F', vadd(q, [0, -Math.cos(f) * Math.min(R, 2.1), -Math.sin(f) * Math.min(R, 2.1) + .3]), .55, cF); }
+      const e = vsc(nrm(V), 1.9); arrow(q, e, .07, YEL, .7); label('v', vadd(vadd(q, e), nrm(e), .45), .6, cY); label(p.n, vadd(q, [0, .65, 0]), .5);
+      return;
+    }
+    if (m === 1) {
+      const K = 13, w = 4.4, total = K + 4, s = (t * w / Math.PI) % total, R = 4.4; let z = -.25, pts = [], cur0 = null, half = 0;
+      for (let k = 0; k < K; k++) { const r = R * Math.sqrt((k + 1) / K) * .98, sd = k & 1 ? -1 : 1, c = z - sd * r, n = 26; for (let i = 0; i <= n; i++) { if (k + i / n > s) break; const f = i / n * Math.PI; cur0 = [sd * (r * Math.sin(f) + .22), 0, c + sd * r * Math.cos(f)]; pts.push(cur0); half = k; } z = c - sd * r; }
+      if (s > K && cur0) { const d = Math.min(1, (s - K) / 1.6), sd = K - 1 & 1 ? -1 : 1; cur0 = vadd(cur0, [-sd * 9 * d, 0, 0]); pts.push(cur0); }
+      for (let i = 1; i < pts.length; i++) tubes.add(pts[i - 1], pts[i], .035, YEL, .6);
+      const plus = Math.floor(s) & 1; for (const d of [-1, 1]) { const c = (d > 0) === !!plus ? POS : NEG, n = 22; for (const y of [-.55, .55]) for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + i / n * Math.PI, b = a + Math.PI / n; tubes.add([d * (R * 1.06 * Math.cos(a) + .3), y, R * 1.06 * Math.sin(a)], [d * (R * 1.06 * Math.cos(b) + .3), y, R * 1.06 * Math.sin(b)], .07, c, .4); } for (const y of [-.55, .55]) tubes.add([d * .3, y, -R * 1.06], [d * .3, y, R * 1.06], .07, c, .4); label(c === POS ? '+' : '−', [d * 2.6, .9, -R * .5], .8, c === POS ? cPOS : cNEG);
+        glas(G.box(), xf([d * (R * .5 + .3), 0, 0], [R * .5, .5, R * .8]), [...c, .07]); }
+      for (let i = -3; i <= 3; i++) for (let j = -2; j <= 2; j++) if (Math.hypot(i * 1.3, j * 1.7) < R) flow(straight([i * 1.3, 2, j * 1.7], [i * 1.3, -2, j * 1.7], 6), vsc(BF, .3 + P.e14C / 4), {k: i + j * 5, r: .012, g: .3, gap: 3, sz: .16}); label('B', [4.4, 2.3, 0], .7, cBF);
+      const q = cur0 || [0, 0, 0]; chg(q, 1, .24, false); arrow([-.0, 1.1, -R - .6], [plus ? -1.2 : 1.2, 0, 0], .06, EF, .6); label('E ~', [0, 1.7, -R - .6], .5, cEF);
+      return;
+    }
+    // Mass-spektrometr: 1 birlik = 6 sm
+    const X = -5.6, Y = 3.2, U = .06, iso = [[20, POS, '²⁰Ne'], [22, [.5, .75, 1], '²²Ne']];
+    for (let i = 0; i < 11; i++) for (let j = 0; j < 5; j++) mark([-6.4 + i * 1.25, 2.5 - j * 1.15, -.3], false, vsc(BF, .35 + P.e14D * 2.6)); label('B ⊗', [7.2, 1.6, 0], .7, cBF);
+    boxAt([X - .75, 5.5, 0], [.55, .08, .6], [.75, .4, .36]); boxAt([X + .75, 5.5, 0], [.55, .08, .6], [.75, .4, .36]); boxAt([X - .75, Y, 0], [.55, .08, .6], [.35, .45, .75]); boxAt([X + .75, Y, 0], [.55, .08, .6], [.35, .45, .75]); label('U = ' + un('kV', 'кВ', 2)(P.e14U), [X + 2.4, 4.6, 0], .55, cY); arrow([X - .45, 5.2, 0], [0, -1.5, 0], .05, EF, .6);
+    boxAt([2, Y + .12, 0], [6.3, .1, .6], [.3, .34, .4]); label(T2('detektor', 'детектор'), [4.4, Y + .75, 0], .5, cGR);
+    iso.forEach(([A, c, n], k) => {
+      const r = this.rn(A) / U, len = 2.3 + Math.PI * r, vv = 5.5 * Math.sqrt(P.e14U * 20 / A), at = s => s < 2.3 ? [X, 5.5 - s, 0] : s < len ? [X + r - r * Math.cos((s - 2.3) / r), Y - r * Math.sin((s - 2.3) / r), 0] : [X + 2 * r, Y, 0];
+      for (let i = 0; i < 44; i++) { const a = 2.3 + (len - 2.3) * i / 44, b = 2.3 + (len - 2.3) * (i + 1) / 44; tubes.add(at(a), at(b), .02, c, .5); }
+      for (let i = 0; i < (k ? 3 : 7); i++) { const s = (t * vv + i * len / (k ? 3 : 7)) % len, p = at(s); spheres.add(p[0], p[1], p[2], .17, ...c, .5); glows.add(p[0], p[1], p[2], .6, ...c, .5); }
+      const e = X + 2 * r; glows.add(e, Y, 0, .9, ...c, .8); boxAt([e, Y + .22 + (k ? .12 : .5), .7], [.06, k ? .12 : .5, .06], c, .6); label(n, [e + (k ? .75 : -.75), Y - .65, .4], .5, css(c));
+    });
+  },
+  hud() {
+    if (P.e14m === 0) { const s = this.st(); return ['r = ' + si(s.r, ['m', 'м']), 'T = ' + si(s.T, uS_) + ',  F = ' + newt(s.F)]; }
+    if (P.e14m === 1) { const p = qE * P.e14C * .5; return ['K = ' + fmt(p * p / 2 / mP / qE / 1e6, 1) + T2(' MeV', ' МэВ'), 'f = ' + si(qE * P.e14C / (TAU * mP), uHz)]; }
+    return ['r₁ = ' + cm_(1)(this.rn(20) * 100), 'r₂ = ' + cm_(1)(this.rn(22) * 100) + T2(', farq 2(r₂ − r₁) = ', ', разность 2(r₂ − r₁) = ') + cm_(1)((this.rn(22) - this.rn(20)) * 200)];
+  },
+  cap() {
+    if (P.e14m === 0) { const s = this.st(); return {q: T2('Savol: magnit maydoni zarraning tezligini oshira oladimi?', 'Вопрос: может ли магнитное поле увеличить скорость частицы?'), a: T2('Yoʻq. Lorens kuchi doim tezlikka tik, ish bajarmaydi: faqat yoʻnalishni buradi. Burchak 90° boʻlsa — aylana, kichikroq boʻlsa — vint chiziq, 0° da kuch yoʻq. Aylanish davri tezlikka bogʻliq emas! Quyosh shamolining zarralari Yer maydoni chiziqlariga shunday oʻralib, qutb yogʻdusini hosil qiladi.', 'Нет. Сила Лоренца всегда перпендикулярна скорости и работы не совершает: она лишь поворачивает. При 90° — окружность, при меньшем угле — винтовая линия, при 0° силы нет. Период обращения не зависит от скорости! Так частицы солнечного ветра навиваются на линии поля Земли и вызывают полярное сияние.'), nums: [['F = |q|vB·sinα', newt(s.F)], ['r = mv·sinα/(|q|B)', si(s.r, ['m', 'м'])], ['T = 2πm/(|q|B)', si(s.T, uS_)], [T2('Vint qadami h = v·cosα·T', 'Шаг винта h = v·cosα·T'), si(s.h, ['m', 'м'])], [T2('Eslatma', 'Примечание'), T2('har zarra uchun masshtab va vaqt oʻziga xos tanlangan: proton orbitasi elektronnikidan 1836 marta katta.', 'масштаб и время для каждой частицы свои: орбита протона в 1836 раз больше электронной.')]]}; }
+    if (P.e14m === 1) return {q: T2('Savol: siklotronda zarra tezlashgani sari nega kechikib qolmaydi?', 'Вопрос: почему частица в циклотроне не отстаёт, хотя путь растёт?'), a: T2('Radius tezlikka mutanosib ortadi, aylanish davri esa oʻzgarmaydi. Shuning uchun oʻzgarmas chastotali kuchlanish har safar oraliqda zarrani turtib yuboradi. Magnit maydoni faqat buradi, energiyani elektr maydoni beradi. Oxirgi energiya B va dee radiusiga bogʻliq.', 'Радиус растёт пропорционально скорости, а период обращения постоянен. Поэтому напряжение постоянной частоты каждый раз подталкивает частицу в зазоре. Магнитное поле только поворачивает, энергию даёт электрическое. Конечная энергия зависит от B и радиуса дуантов.'), nums: [['K = (qBR)²/2m', this.hud()[0].slice(4)], ['f = qB/2πm', si(qE * P.e14C / (TAU * mP), uHz)], ['R', cm_(0)(50)], [T2('Zarra', 'Частица'), T2('proton', 'протон')], [T2('Eslatma', 'Примечание'), T2('haqiqatda aylanishlar soni yuzlab, bu yerda 6–7 ta koʻrsatilgan. 20 MeV dan yuqorida relyativistik tuzatish kerak.', 'в действительности оборотов сотни, здесь показано 6–7. Выше 20 МэВ нужна релятивистская поправка.')]]};
+    return {q: T2('Savol: bir elementning ikki izotopini qanday ajratsa boʻladi?', 'Вопрос: как разделить два изотопа одного элемента?'), a: T2('Kimyoviy usul bilan deyarli ajratib boʻlmaydi, magnit maydoni esa ajratadi: ikkala ion bir xil energiya oladi, lekin ogʻirining radiusi katta boʻladi, r ~ √m. Detektorda ikki alohida iz qoladi, balandligi ulushini bildiradi: neonda ²⁰Ne 90 %, ²²Ne 9 %.', 'Химически почти невозможно, а магнитное поле разделяет: ионы получают одинаковую энергию, но у тяжёлого радиус больше, r ~ √m. На детекторе остаются два следа, их высота показывает долю: в неоне 90 % ²⁰Ne и 9 % ²²Ne.'), nums: [['r = √(2mU/q)/B', cm_(1)(this.rn(20) * 100) + ';  ' + cm_(1)(this.rn(22) * 100)], ['r₂/r₁ = √(m₂/m₁)', fmt(Math.sqrt(1.1), 3)], [T2('Ion', 'Ион'), T2('Ne⁺, bir karra musbat', 'Ne⁺, однозарядный')]]};
+  }
+}));
+
+scene('el15', 'el', 15, ['Faradey qonuni', 'Закон Фарадея'], eS({
+  w: 21, get view() { return [{yaw: .4, pitch: -.18, d: 10.2, tgt: [.4, .8, 0]}, {yaw: .35, pitch: -.22, d: 10.2, tgt: [1, .5, 0]}, {yaw: .3, pitch: -.55, d: 10, tgt: [0, -.3, 0]}][P.e15m]; },
+  groups: [{id: 'e15m', opts: [['Magnit va gʻaltak', 'Магнит и катушка'], ['Generator', 'Генератор'], ['Relsdagi sterjen', 'Стержень на рельсах']]}],
+  ctrls: [['e15f', ['Magnit tebranishi', 'Частота движения магнита'], 0, 2, .05, un('Hz', 'Гц', 2), .4, () => P.e15m === 0], ['e15N', ['Oʻramlar soni N', 'Число витков N'], 50, 500, 10, v => fmt(v), 200, () => P.e15m < 2], ['e15n', ['Aylanish chastotasi', 'Частота вращения'], 0, 50, 1, un('Hz', 'Гц'), 25, () => P.e15m === 1], ['e15v', ['Tezlik v', 'Скорость v'], 0, 10, .5, un('m/s', 'м/с', 1), 4, () => P.e15m === 2], ['e15B', ['Induksiya B', 'Индукция B'], .05, 1, .05, un('T', 'Тл', 2), .3, () => P.e15m > 0]],
+  init() { this.bd = this.bd || new Board(); this.hs = this.hs || new Hist(6); this.reset(); },
+  reset() { this.ph = 0; this.a = -1.5; this.e = 0; this.x = -5; this.hs.clear(); this.t = 0; },
+  onParam(id) { if (id === 'e15m') this.reset(); },
+  fl(x) { return mu0 * 5 * 9e-4 / 2 / (9e-4 + x * x * 1e-4) ** 1.5; }, // x — sm; m = 5 A·m², R = 3 sm
+  step(dt) {
+    const m = P.e15m; this.t += dt;
+    if (m === 0) { const x0 = this.mx(); this.a += dt * TAU * P.e15f; const F0 = this.fl(x0), F1 = this.fl(this.mx()); if (dt > 1e-6) this.e += (-P.e15N * (F1 - F0) / dt - this.e) * Math.min(1, dt * 30); this.ph += this.e * dt * 14; this.hs.add(dt, this.e * 1000); }
+    else if (m === 1) { this.a += dt * P.e15n * .11; this.ph += dt * 3 * Math.sin(this.a) * P.e15n / 50; }
+    else { this.x += dt * P.e15v * .5; this.ph += dt * P.e15B * P.e15v * .9; if (this.x > 5.4) this.x = -4.6; }
+  },
+  mx() { return -5 + 4 * Math.sin(this.a); },
+  e0() { return P.e15N * P.e15B * .01 * TAU * P.e15n; },
+  draw() {
+    const m = P.e15m;
+    if (m === 0) {
+      const x = this.mx(), R = 3, N = 7, e = this.e, k = clamp(Math.abs(e) / .2, 0, 1), up = Math.cos(this.a) > 0, mv = P.e15f > 0 && k > .03;
+      magnetBar([x, 0, 0], [1, 0, 0], 1.4, .55); if (mv) { arrow([x, 1.1, 0], [(up ? 1 : -1) * 1.6, 0, 0], .07, YEL, .6); label('v', [x + (up ? 2 : -2), 1.3, 0], .55, cY); }
+      const L = memoE(this, 'L', 'm', () => eLines([{p: [1.2, 0, 0], q: 1}, {p: [-1.2, 0, 0], q: -1}], {n: 18, R: 9, r0: .45, h: .35}));
+      L.forEach((l, i) => { const M = l.map(p => [p[0] + x, p[1], p[2]]); M.h = l.h; flow(M, BF, {r: .016, g: .35, k: i, gap: 5, sz: .18}); });
+      const C = memoE(this, 'C', 'c', () => coilPts(-1, 1, R, N)); for (let i = 0; i + 1 < C.length; i++) tubes.add(C[i], C[i + 1], .09, CUP, .1 + .4 * k); run(C, -this.ph, {gap: 1.5, r: .13});
+      const E1 = C[0], E2 = C[C.length - 1], y = -4.4; wire([E1, [-1, R + .7, 0], [-1, R + 1.6, 0], [1.9, R + 1.6, 0]], .07); wire([E2, [1, R + .5, 0], [3.7, R + .5, 0], [3.7, R + 1.6, 0], [3.3, R + 1.6, 0]], .07); lamp([2.6, R + 1.6, 0], k * k * 1.4, .7);
+      if (mv) { const s = up ? -1 : 1; arrow([-s * 1.3, 1.7, 0], [s * 2.6 * (.4 + .6 * k), 0, 0], .1, VIO, .7); label(T2('B(ind)', 'B(инд)'), [0, 2.3, 0], .55, '#c9a8ff'); label(up ? 'N' : 'S', [-1.6, 1.9, 1.2], .8, up ? '#ff8a78' : cNEG); }
+      const h = this.hs, A = ax_(Math.max(20, 1.1 * P.e15N * 2.95e-3 * .04 * TAU * P.e15f * 1000), 2);
+      this.bd.chart([h.key, P.e15N, P.e15f].join(), {x: [0, 6], xt: [0, 1, 2, 3, 4, 5, 6], y: [-A.y[1], A.y[1]], yt: [-A.y[1], -A.y[1] / 2, 0, A.y[1] / 2, A.y[1]], xl: 't, ' + T2('s', 'с'), yl: 'ε, ' + T2('mV', 'мВ'), leg: [['ε = −N·ΔΦ/Δt', cF]], cur: [[h.f(1), cF]]}); board(this.bd, [8, 2.4, -1.5], 7.2, -.25);
+      return;
+    }
+    if (m === 1) {
+      const f = this.a, w = 2.1, h = 2.1, u = [Math.sin(f), 0, Math.cos(f)], P1 = (a, b) => vadd([0, b * h, 0], u, a * w), e = Math.sin(f) * P.e15n / 50, C0 = -2.2, sh = v => [v[0] + C0, v[1] + .6, v[2]];
+      for (const [x, c, n, k] of [[-5, [.9, .25, .22], 'N', '#ff8a78'], [5, [.25, .42, .92], 'S', cNEG]]) { boxAt(sh([x, 0, 0]), [.8, 2.4, 1.8], c, .1); label(n, sh([x, 3.1, 0]), .9, k); }
+      for (let i = 0; i < 12; i++) flow(straight(sh([-4.1, -1.8 + (i % 4) * 1.2, (Math.floor(i / 4) - 1) * 1.3]), sh([4.1, -1.8 + (i % 4) * 1.2, (Math.floor(i / 4) - 1) * 1.3]), 14), vsc(BF, .3 + .7 * P.e15B), {k: i, r: .015, g: .35});
+      const fr = [P1(-.12, -1), P1(-1, -1), P1(-1, 1), P1(1, 1), P1(1, -1), P1(.12, -1)].map(sh); for (const d of [-.08, .08]) wire(fr.map(p => vadd(p, [0, d, 0])), .07); run(fr, this.ph, {gap: .8});
+      const nn = [Math.cos(f), 0, -Math.sin(f)]; arrow(sh([0, 0, 0]), vsc(nn, 1.7), .06, WHT, .5); label('n', sh(vsc(nn, 2.1)), .5); tubes.add(sh([0, h, 0]), sh([0, 3.4, 0]), .1, STL, .2);
+      for (const a of [0, 1]) for (let i = 0; i < 20; i++) { const q = i * TAU / 20, r = q + TAU / 20; tubes.add(sh([.45 * Math.cos(q), -2.9 - a * .5, .45 * Math.sin(q)]), sh([.45 * Math.cos(r), -2.9 - a * .5, .45 * Math.sin(r)]), .08, YEL, .3); } tubes.add(sh([0, -h, 0]), sh([0, -3.6, 0]), .08, STL, .2);
+      wire([sh([.5, -2.9, 0]), [5.2, -2.3, 0], [5.2, -1.6, 0]], .06); wire([sh([.5, -3.4, 0]), [6.8, -2.8, 0], [6.8, -1, 0], [5.9, -1, 0]], .06); lamp([5.2, -1, 0], clamp((Math.sin(f) * this.e0() / 80) ** 2, 0, 1.4), .7);
+      const T = this.e0(), A = ax_(Math.max(1, T), 2), g = ((f % TAU) + TAU) % TAU / rad;
+      this.bd.chart([Math.round(g / 3), P.e15N, P.e15B, P.e15n].join(), {x: [0, 360], xt: [0, 90, 180, 270, 360], y: [-A.y[1], A.y[1]], yt: [-A.y[1], -A.y[1] / 2, 0, A.y[1] / 2, A.y[1]], xl: 'φ, °', yl: T2('V', 'В'), leg: [['ε', cF], ['Φ (' + T2('shartli', 'условно') + ')', cBF]], cur: [[x => T * Math.sin(x * rad), cF], [x => A.y[1] * .8 * Math.cos(x * rad), cBF, true]], dots: [[g, T * Math.sin(g * rad), '#fff']]}); board(this.bd, [8, 3.3, -1.5], 7, -.25);
+      return;
+    }
+    const x = this.x, Z = 2.4, e = P.e15B * P.e15v * .5, X = -6.4;
+    for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) flow(straight([-5.6 + i * 1.5, -1.6, -1.8 + j * 1.2], [-5.6 + i * 1.5, 1.8, -1.8 + j * 1.2], 6), vsc(BF, .3 + .7 * P.e15B), {k: i + j * 3, r: .014, g: .35, gap: 3, sz: .16}); label('B', [6.9, 2, -1.8], .8, cBF);
+    for (const s of [-1, 1]) tubes.add([X, 0, s * Z], [7, 0, s * Z], .1, STL, .1); wire([[X, 0, -Z], [X, 0, -1.3]]); wire([[X, 0, 1.3], [X, 0, Z]]); resistor([X, 0, -1.5], [X, 0, 1.5], 'R = ' + ohm(1), {off: [-.4, .9, 0], g: Math.min(.9, e * e / 6)});
+    glas(G.box(), xf([(x + X) / 2, 0, 0], [(x - X) / 2, .02, Z]), [.4, .9, .75, .13]);
+    tubes.add([x, 0, -Z - .4], [x, 0, Z + .4], .17, CUP, .2); run([[x, .2, Z], [x, .2, -Z], [X, .15, -Z], [X, .35, 0], [X, .15, Z], [x, .15, Z]], this.ph * 1.4, {gap: .8});
+    if (P.e15v) { arrow([x + .2, .1, .9], [.5 + P.e15v * .16, 0, 0], .08, YEL, .7); label('v', [x + 1.2 + P.e15v * .16, .4, .9], .6, cY); arrow([x - .2, .1, -.9], [-clamp(e * P.e15B * 1.4, .4, 2.6), 0, 0], .08, GRN, .7); label(T2('F(A)', 'F(А)'), [x - .8 - clamp(e * P.e15B * 1.4, .4, 2.6), .5, -.9], .5, cF); label('+', [x, .6, Z + .3], .7, cPOS); label('−', [x, .6, -Z - .3], .7, cNEG); arrow([X + 2.6, .3, Z], [-1.5, 0, 0], .06, EF, .6); label('I', [X + 1.8, .9, Z], .55, cEF); }
+  },
+  hud() { const m = P.e15m; if (m === 0) return ['ε = ' + fmt(this.e * 1000).replace('-', '−') + T2(' mV', ' мВ'), 'Φ = ' + si(this.fl(this.mx()), uWb)]; if (m === 1) return ['ε₀ = ' + si(this.e0(), uV), 'ε = NBSω·sin ωt']; const e = P.e15B * P.e15v * .5; return ['ε = Blv = ' + si(e, uV), 'I = ' + amp(e)]; },
+  cap() {
+    const m = P.e15m;
+    if (m === 0) return {q: T2('Savol: magnit gʻaltak ichida tinch tursa, tok boʻladimi?', 'Вопрос: будет ли ток, если магнит неподвижно лежит внутри катушки?'), a: T2('Yoʻq. Tokni oqim emas, oqimning oʻzgarishi hosil qiladi. Magnit yaqinlashsa, induksion tok uni itaradigan maydon hosil qiladi (gʻaltakning yaqin tomoni N), uzoqlashsa — tortadigan. Bu Lens qoidasi: tabiat oʻzgarishga qarshilik koʻrsatadi, energiya saqlanadi.', 'Нет. Ток создаёт не поток, а его изменение. Когда магнит приближается, индукционный ток создаёт отталкивающее поле (ближняя сторона катушки — N), когда удаляется — притягивающее. Это правило Ленца: система сопротивляется изменению, энергия сохраняется.'), nums: [[T2('Faradey qonuni', 'Закон Фарадея'), 'ε = −N·ΔΦ/Δt'], ['Φ(max)', si(this.fl(0), uWb)], [T2('EYuK ni oshirish', 'Как увеличить ЭДС'), T2('tezroq harakat, koʻproq oʻram, kuchliroq magnit', 'двигать быстрее, больше витков, сильнее магнит')], [T2('Eslatma', 'Примечание'), T2('magnit dipol deb olingan (5 A·m²), gʻaltak radiusi 3 cm, yupqa.', 'магнит считается диполем (5 А·м²), катушка тонкая, радиус 3 см.')]]};
+    if (m === 1) return {q: T2('Savol: oqim eng katta boʻlganda EYuK nechaga teng?', 'Вопрос: чему равна ЭДС, когда поток максимален?'), a: T2('Nolga: u paytda oqim oʻzgarmaydi. EYuK eng katta boʻladigan payt — oqim noldan oʻtayotgan payt, ramka tomonlari chiziqlarni tik kesib oʻtadi. Shuning uchun Φ kosinus, ε sinus boʻyicha oʻzgaradi. Elektr stansiyalardagi generatorlar shunday oʻzgaruvchan tok beradi.', 'Нулю: в этот момент поток не меняется. ЭДС максимальна, когда поток проходит через ноль и стороны рамки пересекают линии перпендикулярно. Поэтому Φ меняется по косинусу, а ε — по синусу. Так генераторы электростанций дают переменный ток.'), nums: [['Φ = BS·cos ωt', 'ε = NBSω·sin ωt'], ['ε₀', si(this.e0(), uV)], [T2('Taʼsir etuvchi qiymat', 'Действующее значение'), 'ε₀/√2 = ' + si(this.e0() / Math.SQRT2, uV)], ['S', un('cm²', 'см²')(100)], [T2('Eslatma', 'Примечание'), T2('aylanish ekranda sekinlashtirilgan.', 'вращение на экране замедлено.')]]};
+    return {q: T2('Savol: sterjenni itarish nega qiyinlashadi?', 'Вопрос: почему стержень становится трудно толкать?'), a: T2('Sterjen bilan birga elektronlar ham harakatlanadi, Lorens kuchi ularni bir uchiga suradi va EYuK paydo boʻladi. Zanjirda tok oqqach, Amper kuchi harakatga qarshi yoʻnaladi. Uni yengish uchun bajarilgan ish rezistorda issiqlikka aylanadi.', 'Вместе со стержнем движутся электроны, сила Лоренца сдвигает их к одному концу и возникает ЭДС. Когда идёт ток, сила Ампера направлена против движения. Работа по её преодолению превращается в тепло на резисторе.'), nums: [['ε = Blv', si(P.e15B * P.e15v * .5, uV)], ['l', cm_(0)(50)], ['F = BIl', newt(P.e15B * P.e15B * P.e15v * .25)], ['Fv = I²R', watt((P.e15B * P.e15v * .5) ** 2)]]};
+  }
+}));
+
+scene('el16', 'el', 16, ['Induktivlik', 'Индуктивность'], eS({
+  w: 21, get view() { return P.e16m ? {yaw: .16, pitch: -.12, d: 10.6, tgt: [.6, -.5, 0]} : {yaw: .4, pitch: -.18, d: 10.2, tgt: [1, .2, 0]}; },
+  groups: [{id: 'e16m', opts: [['Gʻaltak', 'Катушка'], ['Ulash va uzish', 'Замыкание и размыкание']]}, {id: 'e16k', on: () => P.e16m === 0, opts: [['Oʻzaksiz', 'Без сердечника'], ['Temir oʻzak', 'Железный сердечник']]}],
+  ctrls: [['e16N', ['Oʻramlar soni N', 'Число витков N'], 50, 1000, 10, v => fmt(v), 400, () => P.e16m === 0], ['e16l', ['Uzunlik l', 'Длина l'], 10, 30, 1, cm_(0), 20, () => P.e16m === 0], ['e16I', ['Tok kuchi I', 'Сила тока I'], 0, 5, .1, un('A', 'А', 1), 2, () => P.e16m === 0], ['e16L', ['Induktivlik L', 'Индуктивность L'], .5, 5, .1, un('H', 'Гн', 1), 2, () => P.e16m === 1], ['e16R', ['Lampa qarshiligi R', 'Сопротивление лампы R'], 5, 20, .5, un('Ω', 'Ом', 1), 10, () => P.e16m === 1]],
+  st() { const mu = P.e16k ? 20 : 1, S = Math.PI * .02 ** 2, L = mu0 * mu * P.e16N ** 2 * S / (P.e16l * .01); return {L, F: L * P.e16I / P.e16N, W: L * P.e16I ** 2 / 2, B: mu0 * mu * P.e16N * P.e16I / (P.e16l * .01)}; },
+  init() { this.bd = this.bd || new Board(); this.hs = this.hs || new Hist(10); this.reset(); },
+  reset() { this.t = 0; this.i = 0; this.p = [0, 0]; this.hs.clear(); },
+  onParam(id) { if (id === 'e16m') this.reset(); },
+  on() { return this.t % 10 < 6; },
+  step(dt) {
+    this.t += dt; if (P.e16m === 0) { this.p[0] += dt * P.e16I * .8; return; }
+    const R = P.e16R, L = P.e16L, on = this.on(), I0 = 12 / R, d = dt / 3; // vaqt 3 marta sekin
+    this.i += on ? (I0 - this.i) * (1 - Math.exp(-d * R / L)) : -this.i * (1 - Math.exp(-d * 2 * R / L)); this.a1 = on ? I0 : -this.i; this.p[0] += this.a1 * dt * 2.4; this.p[1] += this.i * dt * 2.4; this.hs.add(dt, this.a1, this.i);
+  },
+  draw() {
+    if (P.e16m === 0) {
+      const s = this.st(), H = P.e16l * .24, n = Math.round(6 + P.e16N / 45), R = 1.7, a = Math.min(1, s.B / .03) ** .5;
+      const C = memoE(this, 'C', n + '|' + H, () => coilPts(-H, H, R, n, 18)); for (let i = 0; i + 1 < C.length; i++) tubes.add(C[i], C[i + 1], Math.min(.11, H / n * .8), CUP, .1); run(C, -this.p[0], {gap: 2.4, r: .1});
+      if (P.e16k) rod([-H - .4, 0, 0], [H + .4, 0, 0], 1.1, [.45, .47, .52], .05);
+      if (P.e16I) { const L = memoE(this, 'L', H, () => { const p = coilPts(-H, H, R, 14, 10), sg = p.slice(1).map((q, i) => [p[i], q]), F = q => bSav(sg, q), o = []; for (let i = 0; i < 8; i++) { const f = (i + .5) / 8 * TAU; o.push(bLine(F, [0, 1.25 * Math.cos(f), 1.25 * Math.sin(f)])); } return o; }); L.forEach((l, i) => flow(l, vsc(BF, .25 + .75 * a), {r: .012 + .012 * a, g: .3 + .3 * a, k: i, gap: 5, v: 2})); }
+      wire([C[0], [-H, -3.4, 0], [-H + .01, -3.9, 0]], .07); wire([C[C.length - 1], [H, -3.4, 0], [H, -3.9, 0]], .07);
+      label('L = ' + si(s.L, uHn), [0, 3.5, 0], .7, cY); label('W = LI²/2 = ' + si(s.W, uJ), [0, -2.9, 0], .55, cF);
+      const k = s.L / P.e16N ** 2, u = k * 1e6 < 1 ? [1e3, 'mH', 'мГн'] : [1, 'H', 'Гн']; this.bd.chart([P.e16N, P.e16l, P.e16k].join(), {x: [0, 1000], xt: [0, 250, 500, 750, 1000], ...ax_(k * 1e6 * u[0]), xl: 'N', yl: 'L, ' + T2(u[1], u[2]), leg: [['L ~ N²', cY]], cur: [[N => k * N * N * u[0], cY]], dots: [[P.e16N, s.L * u[0], '#fff']]}); board(this.bd, [8.3, 3.6, -2], 7, -.25);
+      return;
+    }
+    const on = this.on(), I0 = 12 / P.e16R, X = -6.6, W = 3.6, y1 = 3, y2 = -.2, b = -3.8, k = this.i / I0, a1 = (this.a1 || 0) / I0;
+    battery([-2.4, b, 0], [-4.8, b, 0], 'U = 12 ' + T2('V', 'В'), [0, .95, 0]); wire([[-4.8, b, 0], [X, b, 0], [X, y1, 0], [-1.9, y1, 0]]); wire([[X, y2, 0], [-4, y2, 0]]); wire([[-.5, y1, 0], [W, y1, 0], [W, b, 0], [1, b, 0]]); wire([[.8, y2, 0], [2, y2, 0]].map((p, i) => i ? [W, y2, 0] : p)); wire([[-2.4, b, 0], [-.6, b, 0]]);
+    spheres.add(-.6, b, 0, .16, ...YEL, .3); spheres.add(1, b, 0, .16, ...YEL, .3); tubes.add([-.6, b, 0], on ? [1, b, 0] : [.7, b + 1, 0], .09, YEL, .4);
+    lamp([-1.2, y1, 0], a1 * a1 * 1.2, .72); lamp([.1, y2, 0], k * k * 1.2, .72); label('1', [-1.2, y1 + 1.2, 0], .55); label('2', [.1, y2 + 1.2, 0], .55);
+    const C = memoE(this, 'S', 's', () => coilPts(-4, -1.6, .75, 9, 16).map(p => [p[0], p[1] + y2 - .75 + .0, p[2]])), CC = C.map(p => [p[0], p[1] + .75, p[2]]); for (let i = 0; i + 1 < CC.length; i++) tubes.add(CC[i], CC[i + 1], .07, CUP, .1 + .3 * k); wire([[-4, y2, 0], CC[0]], .07); wire([CC[CC.length - 1], [-1.6, y2, 0], [-.6, y2, 0]], .07);
+    for (let i = 0; i < 5; i++) { const f = i / 5 * TAU; if (k > .02) tubes.add([-4.4, y2 + .4 * Math.cos(f), .4 * Math.sin(f)], [-1.1, y2 + .4 * Math.cos(f), .4 * Math.sin(f)], .03 * k, BF, .6); } glows.add(-2.8, y2, 0, 3.2, ...BF, .5 * k * k); label('L = ' + un('H', 'Гн', 1)(P.e16L), [-2.8, y2 - 1.35, 0], .5, cBF);
+    run([[W, y1, 0], [X, y1, 0]], this.p[0], {gap: .9}); run([[W, y2, 0], [-.6, y2, 0]], this.p[1], {gap: .9}); run([[-4, y2, 0], [X, y2, 0]], this.p[1], {gap: .9});
+    if (on) run([[X, y2, 0], [X, b, 0], [-4.8, b, 0]], this.p[0] + this.p[1], {gap: .9}), run([[-2.4, b, 0], [W, b, 0], [W, y2, 0]], this.p[0] + this.p[1], {gap: .9});
+    run([[X, y1, 0], [X, y2, 0]], this.p[0], {gap: .9}); run([[W, y2, 0], [W, y1, 0]], this.p[0], {gap: .9});
+    label(on ? T2('kalit ulangan', 'ключ замкнут') : T2('kalit uzildi: 1-lampa teskari tok bilan yonadi', 'ключ разомкнут: лампа 1 горит обратным током'), [-1.2, 5, 0], .5, on ? cNEG : cY);
+    const h = this.hs, A = ax_(I0, 2); this.bd.chart([h.key, P.e16R].join(), {x: [0, 10], xt: [], y: [-A.y[1], A.y[1]], yt: [-A.y[1], 0, A.y[1] / 2, A.y[1]], xl: 't', yl: 'I, ' + T2('A', 'А'), leg: [[T2('1-lampa', 'лампа 1'), cY], [T2('2-lampa (L)', 'лампа 2 (L)'), cBF]], cur: [[h.f(1), cY], [h.f(2), cBF]]}); board(this.bd, [8.2, 1.6, -1], 7.4, -.2);
+  },
+  hud() { if (P.e16m === 0) { const s = this.st(); return ['L = ' + si(s.L, uHn), 'B = ' + tesla(s.B) + ',  W = ' + si(s.W, uJ)]; } return ['τ = L/R = ' + si(P.e16L / P.e16R, uS_), 'I₂ = ' + fmt(this.i, 2) + T2(' A', ' А')]; },
+  cap() {
+    const s = this.st();
+    if (P.e16m === 0) return {q: T2('Savol: oʻramlar sonini 2 marta oshirsak, L necha marta ortadi?', 'Вопрос: во сколько раз вырастет L, если число витков удвоить?'), a: T2('4 marta: maydon ham N ga mutanosib, u teshib oʻtadigan oʻramlar soni ham N. Temir oʻzak ichidagi atom toklari tartibga tushib, maydonni kuchaytiradi. Induktivlik mexanikadagi massaga oʻxshaydi: tok qancha oson oʻzgarishini belgilaydi, energiyasi LI²/2.', 'В 4 раза: и поле пропорционально N, и число пронизываемых витков равно N. В железном сердечнике атомные токи упорядочиваются и усиливают поле. Индуктивность похожа на массу в механике: она определяет, насколько трудно изменить ток, а энергия равна LI²/2.'), nums: [['L = μμ₀N²S/l', si(s.L, uHn)], ['Φ = LI/N', si(s.F, uWb)], ['W = LI²/2', si(s.W, uJ)], ['S', un('cm²', 'см²', 1)(12.6)], ['μ', P.e16k ? T2('amalda ≈ 20 (ochiq oʻzak)', 'эффективно ≈ 20 (открытый сердечник)') : '1'], [T2('Eslatma', 'Примечание'), T2('uzun solenoid formulasi. Yopiq halqa oʻzakda μ yuzlab va minglab boʻladi. Ekranda oʻramlar kamroq chizilgan.', 'формула длинного соленоида. У замкнутого сердечника μ достигает сотен и тысяч. Витков нарисовано меньше.')]]};
+    return {q: T2('Savol: 2-lampa nega kechikib yonadi, 1-lampa esa uzilganda nega oʻchmaydi?', 'Вопрос: почему лампа 2 загорается позже, а лампа 1 не гаснет сразу после размыкания?'), a: T2('Tok oʻsganda gʻaltakda qarshi EYuK paydo boʻlib, uni sekinlatadi. Uzilganda esa gʻaltak tokni davom ettirishga intiladi: maydonda yigʻilgan LI²/2 energiya ikkala lampa orqali sarflanadi, 1-lampadan tok teskari tomonga oqadi. Vilkani rozetkadan sugʻurganda uchqun chiqishi ham shundan.', 'При росте тока в катушке возникает встречная ЭДС и замедляет его. При размыкании катушка стремится поддержать ток: накопленная энергия LI²/2 расходуется через обе лампы, причём через лампу 1 ток идёт в обратную сторону. Искра при выдёргивании вилки — то же явление.'), nums: [[T2('Ulash', 'Замыкание'), 'I = (U/R)(1 − e^(−Rt/L))'], [T2('Uzish', 'Размыкание'), 'I = (U/R)·e^(−2Rt/L)'], ['ε = −L·ΔI/Δt', T2('oʻzinduksiya', 'самоиндукция')], ['W = LI₀²/2', si(P.e16L * (12 / P.e16R) ** 2 / 2, uJ)], [T2('Eslatma', 'Примечание'), T2('vaqt 3 marta sekinlashtirilgan, gʻaltak simi qarshiliksiz deb olingan.', 'время замедлено в 3 раза, сопротивление катушки не учтено.')]]};
+  }
+}));
+
+scene('el17', 'el', 17, ['Maksvell tenglamalari boʻyicha hisoblar', 'Расчёты по уравнениям Максвелла'], eS({
+  w: 21, get view() { return [{yaw: .42, pitch: -.2, d: 10, tgt: [.8, .5, 0]}, {yaw: .4, pitch: -.5, d: 10.2, tgt: [1.8, .2, 0]}, {yaw: .5, pitch: -.2, d: 10.4, tgt: [0, .2, 0]}][P.e17m]; },
+  groups: [{id: 'e17m', opts: [['Siljish toki', 'Ток смещения'], ['Uyurma E', 'Вихревое E'], ['EM toʻlqin', 'ЭМ волна']]}],
+  ctrls: [['e17f', ['Chastota f', 'Частота f'], .1, 10, .1, un('MHz', 'МГц', 1), 1, () => P.e17m === 0], ['e17U', ['Kuchlanish amplitudasi', 'Амплитуда напряжения'], 10, 500, 10, volt, 100, () => P.e17m === 0], ['e17d', ['ΔB/Δt', 'ΔB/Δt'], -100, 100, 5, un('T/s', 'Тл/с'), 50, () => P.e17m === 1], ['e17r', ['Masofa r', 'Расстояние r'], .5, 10, .1, cm_(1), 5, () => P.e17m === 1], ['e17E', ['E₀ amplituda', 'Амплитуда E₀'], 10, 1500, 10, un('V/m', 'В/м'), 1000, () => P.e17m === 2], ['e17l', ['Toʻlqin uzunligi λ', 'Длина волны λ'], 2, 12, .1, cm_(1), 6, () => P.e17m === 2]],
+  R: .05, g: .005, Rs: .05,
+  st() { const C = eps0 * Math.PI * this.R ** 2 / this.g, w = TAU * P.e17f * 1e6, I = w * C * P.e17U; return {C, I, E: P.e17U / this.g, B: mu0 * I / (TAU * this.R)}; },
+  Ev(r) { r *= .01; const R = this.Rs, k = Math.abs(P.e17d); return r < R ? r / 2 * k : R * R / 2 / r * k; },
+  init() { this.bd = this.bd || new Board(); this.t = 0; this.ph = 0; this.b = 0; },
+  step(dt) { this.t += dt; if (P.e17m === 0) this.ph += dt * -Math.sin(this.t * 1.8) * 2.4; if (P.e17m === 1) { this.b += dt * P.e17d / 100 * .5; if (Math.abs(this.b) > 1) this.b = -Math.sign(this.b); this.ph += dt * P.e17d / 50 * 1.6; } },
+  draw() {
+    const m = P.e17m;
+    if (m === 0) {
+      const f = this.t * 1.8, u = Math.cos(f), i = -Math.sin(f), G1 = 1.5, H = 2.4; // chap plastina zaryadi ~ u, tok ~ du/dt
+      wire([[-8.6, 0, 0], [-G1, 0, 0]], .14); wire([[G1, 0, 0], [8.6, 0, 0]], .14); for (const s of [-1, 1]) { solid(G.cyl(), xf([s * G1, 0, 0], [.08, H, H]), [...STL, 1]); const n = Math.round(Math.abs(u) * 26); for (let k = 0; k < n; k++) { const r = H * .92 * Math.sqrt(hsh(k, 51)), a = hsh(k, 52) * TAU; dotq([s * (G1 - .15), r * Math.cos(a), r * Math.sin(a)], -s * Math.sign(u), .11); } }
+      run([[-8.6, .22, 0], [-G1, .22, 0]], -this.ph, {gap: .8}); run([[G1, .22, 0], [8.6, .22, 0]], -this.ph, {gap: .8});
+      const l = 2 * (G1 - .3) * Math.abs(u); if (l > .15) for (const [r, n] of [[0, 1], [1.05, 6], [1.95, 9]]) for (let k = 0; k < n; k++) { const a = k / n * TAU, y = r * Math.cos(a), z = r * Math.sin(a), s = Math.sign(u); arrow([-s * l / 2, y, z], [s * l, 0, 0], .035, EF, .6); }
+      const k = Math.abs(i), sg = i > 0 ? -1 : 1; if (k > .05) for (const x of [-6.4, -4.2, 0, 4.2, 6.4]) for (const r of x ? [1.1, 1.9] : [1.1, 1.9, 2.8]) { const L = ring([x, 0, 0], r, [0, 1, 0], [0, 0, -sg], 40), a = k * (x ? 1.2 / r : r < H ? r / H : H / r); flow(L, vsc(BF, Math.min(1, .15 + a)), {r: .012 + .03 * Math.min(1, a), g: .5 * k, gap: 0, ar: .12}); }
+      if (k > .12) { arrow([-6.2, -1 - 1.4, 0], [Math.sign(i) * 2 * k, 0, 0], .08, YEL, .7); arrow([5, -1 - 1.4, 0], [Math.sign(i) * 2 * k, 0, 0], .08, YEL, .7); arrow([-Math.sign(i) * k, -3.1, 0], [Math.sign(i) * 2 * k, 0, 0], .08, VIO, .7); }
+      label('I', [-5.3, -3, 0], .6, cY); label('I', [5.6, -3, 0], .6, cY); label(T2('I(siljish) = ε₀ΔE/Δt·S', 'I(смещ) = ε₀ΔE/Δt·S'), [0, 3.7, 0], .55, '#c9a8ff'); label('E', [0, .5, 0], .5, cEF); label('B', [4.2, 2.4, 0], .6, cBF);
+      return;
+    }
+    if (m === 1) {
+      const k = P.e17d / 100, s = Math.sign(k), R = 2.5, u = .5; // 1 sm = 0,5 birlik
+      for (let i = 0; i < 48; i++) { const a = i / 48 * TAU, b = a + TAU / 48; for (const y of [-2.6, 2.6]) tubes.add([R * Math.cos(a), y, R * Math.sin(a)], [R * Math.cos(b), y, R * Math.sin(b)], .03, STL, .3); } glas(G.cyl(), xf([0, 0, 0], [2.6, R, R], qAx([0, 0, 1], Math.PI / 2)), [.4, .9, .8, .08]);
+      for (const d of [[0, 0], ...Array.from({length: 6}, (_, i) => [1.05 * Math.cos(i * TAU / 6), 1.05 * Math.sin(i * TAU / 6)]), ...Array.from({length: 10}, (_, i) => [2 * Math.cos(i * TAU / 10), 2 * Math.sin(i * TAU / 10)])]) { const l = this.b * 2.4; arrow([d[0], -l, d[1]], [0, 2 * l, 0], .045, BF, .6); }
+      label('B', [0, 3.3, 0], .7, cBF);
+      if (s) for (const r of [1, 2, 3, 4, 5]) { const e = this.Ev(r / u) / 1.25, L = ring([0, 0, 0], r, [1, 0, 0], [0, 0, s], 44); flow(L, vsc(EF, Math.min(1, .25 + .75 * Math.min(1, e))), {r: .015 + .03 * Math.min(1, e), k: r, v: 3 * Math.min(1.5, e) + .3, gap: 4, ar: .4}); }
+      const r = P.e17r * u, a = this.ph * (this.Ev(P.e17r) ? .5 : 0) / Math.max(.8, r); for (let i = 0; i < 3; i++) { const f = a + i * TAU / 3; electron([r * Math.cos(f), 0, -r * Math.sin(f)], .16, .9); } for (let i = 0; i < 44; i++) { const f = i / 44 * TAU, g = f + TAU / 88; tubes.add([r * Math.cos(f), 0, r * Math.sin(f)], [r * Math.cos(g), 0, r * Math.sin(g)], .03, YEL, .6); } label('r = ' + cm_(1)(P.e17r), [r * .7, .7, r * .7], .5, cY);
+      const top = this.Ev(5) || .1; this.bd.chart([P.e17d, P.e17r].join(), {x: [0, 10], xt: [0, 2, 4, 6, 8, 10], ...ax_(top), xl: 'r, ' + T2('cm', 'см'), yl: 'E, ' + T2('V/m', 'В/м'), leg: [['R = ' + cm_(0)(5), cGR]], cur: [[x => this.Ev(Math.max(x, .01)), cEF]], dots: [[P.e17r, this.Ev(P.e17r), '#fff']]}); board(this.bd, [8.8, 3.6, -1], 6.8, -.3);
+      return;
+    }
+    const lam = P.e17l * .95, k = TAU / lam, w = k * 2.6, A = .5 + 2.2 * P.e17E / 1500, o = [-8.5, 0, 0], d = [1, 0, 0];
+    tubes.add(o, [8.8, 0, 0], .025, WHT, .4); vecWave(o, d, 17, s => [0, A * Math.sin(k * s - w * this.t), 0], EF, {n: 150, vec: 3}); vecWave(o, d, 17, s => [0, 0, A * Math.sin(k * s - w * this.t)], BF, {n: 150, vec: 3});
+    for (let i = 0; i < 3; i++) { const x = -8 + ((this.t * 2.6 + i * 5.6) % 16.8), I = (P.e17E / 1500) ** 2; glows.add(x, 0, 0, 1.6 + 2 * I, 1, .9, .5, .25 + .6 * I); }
+    label('E', [-8.6, A + .6, 0], .7, cEF); label('B', [-8.6, .3, A + .6], .7, cBF); arrow([6.5, -.0, 0], [2.8, 0, 0], .1, YEL, .7); label('S = [E×B]/μ₀', [6.6, A + .9, 0], .55, cY); const q = this.t * 2.6 % lam - 4; tubes.add([q, -A - .8, 0], [q + lam, -A - .8, 0], .03, YEL, .6); label('λ = ' + cm_(1)(P.e17l), [q + lam / 2, -A - 1.4, 0], .5, cY);
+  },
+  hud() { const m = P.e17m; if (m === 0) { const s = this.st(); return ['I = ' + amp(s.I), T2('chetda B = ', 'на краю B = ') + tesla(s.B)]; } if (m === 1) return ['E = ' + si(this.Ev(P.e17r), uVm), P.e17r < 5 ? T2('silindr ichida', 'внутри цилиндра') : T2('silindr tashqarisida', 'снаружи цилиндра')]; return ['J = ' + si(eps0 * cL * P.e17E ** 2 / 2, ['W/m²', 'Вт/м²']), 'B₀ = ' + tesla(P.e17E / cL) + ',  f = ' + si(cL / P.e17l * 100, uHz)]; },
+  cap() {
+    const m = P.e17m, s = this.st(), M = [['1. ∮E·dS = q/ε₀', T2('zaryad — E manbai', 'заряд — источник E')], ['2. ∮B·dS = 0', T2('magnit zaryad yoʻq', 'магнитных зарядов нет')], [(m === 1 ? '▶ ' : '') + '3. ∮E·dl = −dΦ/dt', T2('oʻzgaruvchan B → uyurma E', 'переменное B → вихревое E')], [(m === 0 ? '▶ ' : '') + '4. ∮B·dl = μ₀(I + ε₀dΦₑ/dt)', T2('tok va oʻzgaruvchan E → B', 'ток и переменное E → B')]];
+    if (m === 0) return {q: T2('Savol: kondensator plastinalari orasida zaryad oʻtmaydi. Unda magnit maydoni qayerdan?', 'Вопрос: между пластинами заряды не движутся. Откуда там магнитное поле?'), a: T2('Oʻzgarayotgan elektr maydonidan. Maksvell uni siljish toki deb atagan: ε₀·S·ΔE/Δt aynan simdagi tokka teng, shuning uchun B halqalari simda ham, oraliqda ham uzilmaydi. E eng katta boʻlgan paytda B nol, E noldan oʻtayotganda B eng katta.', 'От меняющегося электрического поля. Максвелл назвал это током смещения: ε₀·S·ΔE/Δt в точности равно току в проводе, поэтому кольца B не прерываются в зазоре. Когда E максимально, B равно нулю; когда E проходит через ноль, B максимально.'), nums: [...M, ['I = ωCU', amp(s.I)], ['C, R, d', [si(s.C, uF), cm_(0)(5), un('mm', 'мм')(5)].join(', ')], [T2('Eslatma', 'Примечание'), T2('chekka effektlar hisobga olinmagan, vaqt sekinlashtirilgan.', 'краевые эффекты не учтены, время замедлено.')]]};
+    if (m === 1) return {q: T2('Savol: zaryad yoʻq joyda elektr maydoni boʻlishi mumkinmi?', 'Вопрос: может ли существовать электрическое поле там, где нет зарядов?'), a: T2('Ha. Oʻzgaruvchan magnit maydoni atrofida yopiq elektr chiziqlari paydo boʻladi. Ularning boshi ham, oxiri ham yoʻq, bunday maydonda aylanib chiqqan zaryad energiya oladi. Betatron, transformator va induksion plita shunga asoslangan. Silindr ichida E ~ r, tashqarida E ~ 1/r.', 'Да. Вокруг переменного магнитного поля возникают замкнутые электрические линии. У них нет ни начала, ни конца, и заряд, обойдя круг, получает энергию. На этом основаны бетатрон, трансформатор и индукционная плита. Внутри цилиндра E ~ r, снаружи E ~ 1/r.'), nums: [...M, ['r < R', 'E = (r/2)·ΔB/Δt'], ['r > R', 'E = (R²/2r)·ΔB/Δt'], [T2('r halqadagi EYuK', 'ЭДС в кольце радиуса r'), si(this.Ev(P.e17r) * TAU * P.e17r * .01, uV)]]};
+    return {q: T2('Savol: Maksvell yorugʻlik elektromagnit toʻlqin ekanini qanday topgan?', 'Вопрос: как Максвелл понял, что свет — электромагнитная волна?'), a: T2('Oʻzgaruvchan E hosil qiladi B ni, B esa E ni: ikkalasi bir-birini tiklab, boʻshliqda uchadi. Tenglamalardan tezlik v = 1/√(ε₀μ₀) = 3·10⁸ m/s chiqqan, bu oʻlchangan yorugʻlik tezligi bilan mos tushgan. E₀ = 1000 V/m Quyosh nurining Yerdagi intensivligiga yaqin.', 'Переменное E порождает B, а B порождает E: они поддерживают друг друга и летят в пустоте. Из уравнений получилась скорость v = 1/√(ε₀μ₀) = 3·10⁸ м/с, что совпало с измеренной скоростью света. E₀ = 1000 В/м близко к солнечному свету у Земли.'), nums: [...M, ['c = 1/√(ε₀μ₀)', sci(1 / Math.sqrt(eps0 * mu0), 3) + T2(' m/s', ' м/с')], ['B₀ = E₀/c', tesla(P.e17E / cL)], ['J = ε₀cE₀²/2', si(eps0 * cL * P.e17E ** 2 / 2, ['W/m²', 'Вт/м²'])]]};
+  }
+}));
+
+scene('el18', 'el', 18, ['Elektromagnit tebranishlar', 'Электромагнитные колебания'], eS({
+  w: 21, view: {yaw: .2, pitch: -.13, d: 10.6, tgt: [1, -.2, 0]},
+  groups: [{id: 'e18m', opts: [['Erkin', 'Свободные'], ['Soʻnuvchi', 'Затухающие'], ['Rezonans', 'Резонанс']]}],
+  ctrls: [['e18f', ['Manba chastotasi', 'Частота источника'], 100, 1500, 10, un('Hz', 'Гц'), 300, () => P.e18m === 2], ['e18C', ['Sigʻim C', 'Ёмкость C'], 5, 40, 1, un('µF', 'мкФ'), 10], ['e18L', ['Induktivlik L', 'Индуктивность L'], 5, 40, 1, un('mH', 'мГн'), 10], ['e18R', ['Qarshilik R', 'Сопротивление R'], 1, 80, 1, un('Ω', 'Ом'), 8, () => P.e18m > 0]],
+  sl: 1437, // vaqt shuncha marta sekinlashtirilgan
+  w0() { return 1 / Math.sqrt(P.e18L * P.e18C * 1e-9); },
+  Z(f) { const w = TAU * f; return Math.hypot(P.e18R, w * P.e18L * 1e-3 - 1e6 / (w * P.e18C)); },
+  init() { this.bd = this.bd || new Board(); this.hs = this.hs || new Hist(9); this.reset(); },
+  reset() { this.q = 1; this.v = 0; this.ph = 0; this.wt = 0; this.t = 0; this.Q = 0; this.hs.clear(); },
+  onParam(id) { if (id === 'e18m' || P.e18m < 2 && id !== 'speed') this.reset(); },
+  // q birligi Q₀, v = dq/dt birligi Q₀·ω₀ (ekran vaqtida)
+  step(dt) {
+    const m = P.e18m, w = this.w0() / this.sl; this.t += dt;
+    if (m === 2) { const W = TAU * P.e18f, a = P.e18R / this.Z(P.e18f), fi = Math.atan2(W * P.e18L * 1e-3 - 1e6 / (W * P.e18C), P.e18R), x = W / this.sl * this.t - fi; this.i = a * Math.sin(x); this.q = -a * Math.cos(x) * Math.min(3, this.w0() / W); this.ph += this.i * dt * 5; this.hs.add(dt, Math.sin(x + fi), this.i); return; }
+    const b = m ? P.e18R / (2e-3 * P.e18L) / this.sl : 0, n = 8, h = dt / n; for (let k = 0; k < n; k++) { this.v += (-w * w * this.q - 2 * b * this.v) * h; this.q += this.v * h; } this.i = -this.v / w; this.ph += this.i * dt * 5; this.hs.add(dt, this.q, this.i);
+    this.Q = clamp(1 - this.q ** 2 - this.i ** 2, 0, 1); if (m && this.Q > .997 && (this.wt += dt) > 1.6) this.reset();
+  },
+  draw() {
+    const m = P.e18m, q = this.q, i = this.i || 0, X = -6, W = 2.8, y1 = 3.2, b = -3.2, sq = Math.sign(q);
+    // kondensator chapda (tik), g'altak o'ngda
+    const cy = .1, g = .75; wire([[X, cy + g, 0], [X, y1, 0], [W, y1, 0], [W, 1.9, 0]]); wire([[X, cy - g, 0], [X, b, 0]]); wire([[W, -1.7, 0], [W, b, 0]]);
+    for (const s of [-1, 1]) { boxAt([X, cy + s * g, 0], [1.7, .08, 1.3], STL); for (let k = 0; k < Math.round(Math.min(1, Math.abs(q)) * 24); k++) dotq([X + hsh(k, 61) * 3.1 - 1.55, cy + s * (g - .15), hsh(k, 62) * 2.3 - 1.15], s * sq, .11); }
+    if (Math.abs(q) > .06) { const l = 1.1 * Math.min(1, Math.abs(q)); for (let k = 0; k < 8; k++) arrow([X - 1.2 + (k % 4) * .8, cy + sq * l / 2, k < 4 ? -.5 : .5], [0, -sq * l, 0], .04, EF, .7); } glows.add(X, cy, 0, 3.4, ...EF, .5 * Math.min(1, q * q));
+    const C = memoE(this, 'C', 'c', () => coilPts(-1.7, 1.7, .95, 9, 18).map(p => [W - .95 + p[1], p[0] + .1, p[2]])), k = Math.min(1, Math.abs(i)); for (let j = 0; j + 1 < C.length; j++) tubes.add(C[j], C[j + 1], .09, CUP, .1 + .3 * k); wire([[W, 1.9, 0], C[C.length - 1]], .09); wire([C[0], [W, -1.7, 0]], .09);
+    if (k > .04) { const L = memoE(this, 'L', 'l', () => { const sg = coilPts(-1.7, 1.7, .95, 9, 10), z = sg.slice(1).map((p, j) => [sg[j], p]), F = p => bSav(z, p), o = []; for (let j = 0; j < 6; j++) { const f = (j + .5) / 6 * TAU; o.push(bLine(F, [0, .6 * Math.cos(f), .6 * Math.sin(f)], {h: .25})); } return o.map(l => { const M = l.map(p => [W - .95 + p[1], p[0] + .1, p[2]]); M.h = l.h; const N = M.slice().reverse(); N.h = l.h; return [M, N]; }); }); L.forEach(([M, N], j) => { const l = i > 0 ? N : M; flow(l, vsc(BF, k), {r: .006 + .024 * k, g: .5 * k, k: j, gap: 0, ar: .1}); }); } glows.add(W - .95, .1, 0, 3.4, ...BF, .5 * k * k);
+    if (m === 0) wire([[X, b, 0], [W, b, 0]]);
+    else if (m === 1) { wire([[X, b, 0], [-3.4, b, 0]]); resistor([-3.4, b, 0], [.2, b, 0], 'R = ' + un('Ω', 'Ом')(P.e18R), {off: [0, .9, 0], g: Math.min(.9, i * i * P.e18R / 20)}); wire([[.2, b, 0], [W, b, 0]]); }
+    else { wire([[X, b, 0], [-4.6, b, 0]]); for (const z of [0]) { const R0 = ring([-3.8, b, z], .75, [1, 0, 0], [0, 1, 0], 28); for (let j = 0; j < 28; j++) tubes.add(R0[j], R0[j + 1], .07, STL, .3); label('~', [-3.8, b, 0], .9, cY); } wire([[-3.05, b, 0], [-1.2, b, 0]]); lamp([-.5, b, 0], i * i * 1.3, .7); wire([[.2, b, 0], [W, b, 0]]); }
+    run([[W, b, 0], [X, b, 0], [X, cy - g, 0]], -this.ph, {gap: .9}); run([[X, cy + g, 0], [X, y1, 0], [W, y1, 0], [W, 1.9, 0]], -this.ph, {gap: .9}); run(C, this.ph, {gap: 1.3, r: .11});
+    label('C', [X - 2.3, cy, 0], .6, cEF); label('L', [W + .6, .1, 0], .6, cBF); if (k > .08) { arrow([-1.6 - Math.sign(i) * k, y1 + .6, 0], [Math.sign(i) * 2 * k, 0, 0], .07, YEL, .7); label('I', [-1.6, y1 + 1.2, 0], .55, cY); }
+    const y0 = -3, H = 3.3, a = m === 2 ? clamp(1 / 1.2, 0, 1) : 1; bar3(6, y0, 0, H * Math.min(1.1, q * q) * a, EF, T2('W(C)', 'W(C)'), ''); bar3(7.3, y0, 0, H * i * i * a, BF, 'W(L)', ''); if (m === 1) bar3(8.6, y0, 0, H * this.Q, RED, 'Q', '');
+    if (m < 2) { const h = this.hs; this.bd.chart([m, h.key].join(), {x: [0, 9], xt: [], y: [-1.1, 1.1], yt: [-1, 0, 1], xl: 't', yl: '', leg: [['q/q₀', cEF], ['I/I₀', cBF]], cur: [[h.f(1), cEF], [h.f(2), cBF]]}); }
+    else { const f0 = this.w0() / TAU, U = 10, I = f => U / this.Z(f) * 1000; this.bd.chart([P.e18f, P.e18C, P.e18L, P.e18R].join(), {x: [0, 1500], xt: [0, 300, 600, 900, 1200, 1500], ...ax_(I(f0)), xl: 'f, ' + T2('Hz', 'Гц'), yl: 'I₀, ' + T2('mA', 'мА'), leg: [['f₀ = ' + fmt(f0) + T2(' Hz', ' Гц'), cY]], cur: [[f => I(Math.max(f, 5)), cBF]], at: [f0], dots: [[P.e18f, I(P.e18f), '#fff']]}); }
+    board(this.bd, [8.4, 3.6, -1.5], 7.2, -.2);
+  },
+  hud() { const f0 = this.w0() / TAU, bt = P.e18R / (2e-3 * P.e18L); if (P.e18m === 0) return ['T = ' + si(1 / f0, uS_), 'f = ' + fmt(f0) + T2(' Hz', ' Гц')]; if (P.e18m === 1) { const w = this.w0(); return bt < w ? ['T = ' + si(TAU / Math.sqrt(w * w - bt * bt), uS_), 'λ = βT = ' + fmt(bt * TAU / Math.sqrt(w * w - bt * bt), 2)] : [T2('tebranish yoʻq', 'колебаний нет'), T2('R kritik qiymatdan katta', 'R больше критического')]; } return ['I₀ = ' + amp(10 / this.Z(P.e18f)), T2('rezonans f₀ = ', 'резонанс f₀ = ') + fmt(f0) + T2(' Hz', ' Гц')]; },
+  cap() {
+    const m = P.e18m, w = this.w0(), f0 = w / TAU, C = P.e18C * 1e-6, L = P.e18L * 1e-3, sN = [T2('Eslatma', 'Примечание'), T2('vaqt taxminan 1400 marta sekinlashtirilgan.', 'время замедлено примерно в 1400 раз.')];
+    if (m === 0) return {q: T2('Savol: kondensator toʻliq razryadlangan paytda tok nega toʻxtamaydi?', 'Вопрос: почему ток не прекращается, когда конденсатор полностью разрядился?'), a: T2('Bu paytda hamma energiya gʻaltakning magnit maydonida. Gʻaltak tokni saqlab qolishga intiladi va kondensatorni teskari ishorada zaryadlaydi. Energiya elektr va magnit maydonlari orasida borib-kelib turadi. Mayatnikda ham shunday: q — ogʻish, I — tezlik, L — massa, 1/C — bikrlik.', 'В этот момент вся энергия в магнитном поле катушки. Катушка поддерживает ток и перезаряжает конденсатор с обратным знаком. Энергия переходит между электрическим и магнитным полем. Как у маятника: q — отклонение, I — скорость, L — масса, 1/C — жёсткость.'), nums: [['T = 2π√(LC)', si(1 / f0, uS_)], ['q²/2C + LI²/2', '= const'], ['I₀ = ωq₀', 'U₀ = 10 ' + T2('V da ', 'В: ') + amp(10 * C * w)], sN]};
+    if (m === 1) return {q: T2('Savol: tebranish nega soʻnadi? R ni oshirib boring.', 'Вопрос: почему колебания затухают? Увеличивайте R.'), a: T2('Har tebranishda energiyaning bir qismi rezistorda issiqlikka aylanadi (qizil ustun). Amplituda e^(−βt) boʻyicha kamayadi, β = R/2L. R kritik qiymatdan oshsa, tebranish umuman boʻlmaydi: kondensator sekin razryadlanadi, xolos.', 'За каждое колебание часть энергии превращается в тепло на резисторе (красный столбик). Амплитуда убывает как e^(−βt), β = R/2L. Если R больше критического, колебаний нет вовсе: конденсатор просто медленно разряжается.'), nums: [['q = q₀e^(−βt)·cos ωt', 'β = ' + fmt(P.e18R / 2 / L) + T2(' s⁻¹', ' с⁻¹')], [T2('Kritik qarshilik 2√(L/C)', 'Критическое сопротивление 2√(L/C)'), ohm(2 * Math.sqrt(L / C))], [T2('Asllik √(L/C)/R', 'Добротность √(L/C)/R'), fmt(Math.sqrt(L / C) / P.e18R, 2)], sN]};
+    return {q: T2('Savol: qaysi chastotada lampa eng yorqin yonadi? Slayder bilan toping.', 'Вопрос: на какой частоте лампа горит ярче всего? Найдите ползунком.'), a: T2('Rezonans chastotasida: ωL = 1/(ωC), gʻaltak va kondensator taʼsirlari bir-birini yoʻqotadi, tok faqat R bilan cheklanadi. Radio shunday ishlaydi: C ni burab, konturni kerakli stansiya chastotasiga sozlaymiz. R qancha kichik boʻlsa, choʻqqi shuncha oʻtkir.', 'На резонансной: ωL = 1/(ωC), действия катушки и конденсатора компенсируются, ток ограничен только R. Так работает радио: меняя C, контур настраивают на частоту станции. Чем меньше R, тем острее пик.'), nums: [['I₀ = U₀/√(R² + (ωL − 1/ωC)²)', amp(10 / this.Z(P.e18f))], ['f₀ = 1/(2π√(LC))', fmt(f0) + T2(' Hz', ' Гц')], ['ωL', ohm(TAU * P.e18f * L)], ['1/(ωC)', ohm(1 / (TAU * P.e18f * C))], ['U₀', volt(10)], sN]};
+  }
+}));
+
 // ---------------------------------------------------------------- kamera: nishon atrofida aylanadi (Blender kabi)
 let cur = 'dye', mode = null;
 const cam = {yaw: .4, pitch: -.3, d: 29, tgt: [0, 0, 0]};
@@ -3296,7 +4289,7 @@ const lblOf = k => Array.isArray(k) ? T2(k[0], k[1]) : tr(k);
 function slider(id, key, lo, hi, st, f) {
   return `<label class="sl"><span>${esc(lblOf(key))}</span><input type="range" data-p="${id}" min="${lo}" max="${hi}" step="${st}" value="${P[id]}"><output data-o="${id}">${esc(f(P[id]))}</output></label>`;
 }
-const segs = S => (S.groups || []).map(g => `<div class="seg" role="group">${g.opts.map((o, i) => `<button data-g="${g.id}" data-i="${i}" aria-pressed="${P[g.id] === i}">${esc(T2(o[0], o[1]))}</button>`).join('')}</div>`).join('');
+const segs = S => (S.groups || []).filter(g => !g.on || g.on()).map(g => `<div class="seg" role="group">${g.opts.map((o, i) => `<button data-g="${g.id}" data-i="${i}" aria-pressed="${P[g.id] === i}">${esc(T2(o[0], o[1]))}</button>`).join('')}</div>`).join('');
 function buildCtrl() {
   const S = SC[cur], c = shownCtrls(S);
   $('ttl').firstElementChild.textContent = $('pT').textContent = nameOf(cur);
@@ -3810,7 +4803,8 @@ function xrLoop(time, frame) {
     const k = xr.t * xr.t * (3 - 2 * xr.t);
     const N = SC[cur].num, big = N ? XO : XS;
     if (N && !xr.Fd) { const m = pose.transform.matrix, f = nrm([-m[8], 0, -m[10]]); xr.Fd = f; xr.th = SC[cur].view.yaw - Math.atan2(f[0], -f[2]); }
-    const goal = N ? [xr.Hd[0] + xr.Fd[0] * 1.7, xr.Hd[1] - .15, xr.Hd[2] + xr.Fd[2] * 1.7] : xr.Hd;
+    const dn = N ? Math.max(.15, 1.7 * Math.tan(clamp(-SC[cur].view.pitch - .2, 0, .45))) : 0; // yassi sahnalar stol ustidagidek pastroqda turadi, shunda yon tomondan chiziq bo'lib qolmaydi
+    const goal = N ? [xr.Hd[0] + xr.Fd[0] * 1.7, xr.Hd[1] - dn, xr.Hd[2] + xr.Fd[2] * 1.7] : xr.Hd;
     if (!N) xr.th = 0;
     xr.s = XS0 * (big / XS0) ** k;
     xr.c = xr.P.map((v, i) => v + (goal[i] - v) * k);

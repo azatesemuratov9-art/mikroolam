@@ -52,6 +52,18 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--me);outline-off
 #sl::-moz-range-thumb{width:46px;height:46px;border-radius:50%;background:#fff;border:6px solid #0b1214;box-shadow:0 0 0 2px #fff}
 #oyin.sur #son{bottom:104px}
 @media(max-height:480px){#ish{top:8px;padding:0 130px}#ish h2{font-size:24px;margin:0}#ish p{font-size:14px}#nat{top:24%;font-size:24px}#son b{font-size:32px}#son{bottom:10px}#oyin.sur #son{bottom:84px}#sl{height:56px;bottom:12px}}
+#oyin.zal #ust,#oyin.zal #ish,#oyin.zal #son,#oyin.zal #nat{display:none}
+#joy{display:grid;gap:5px;align-items:center;margin:0 -8px}
+#joy b{grid-column:1/-1;text-align:center;font-size:15px;font-weight:600;color:var(--mute);background:rgba(255,255,255,.08);border-radius:8px;padding:4px}
+#joy span{font-size:14px;color:var(--mute);text-align:center}
+#sav #joy button{min-height:0;padding:0;border-radius:7px;height:clamp(26px,8vh,54px);display:block}
+#sav #joy button.men{background:var(--me);border-color:#fff}
+#sav #joy button:disabled{background:rgba(255,255,255,.26);opacity:.5}
+#raq{font-size:46px;font-weight:700;letter-spacing:.3em;text-align:center;min-height:64px;line-height:64px;padding-left:.3em;border-radius:14px;background:rgba(255,255,255,.07);font-variant-numeric:tabular-nums}
+#raq+small{min-height:1.5em;display:block}
+#tug{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#sav #tug button{display:block;text-align:center;font-size:28px;font-weight:600;min-height:62px;padding:0}
+#sav #tug button.main{color:#220b05;font-size:20px}
 body.zarb #oyin{box-shadow:inset 0 0 0 10px var(--me)}
 </style>
 </head>
@@ -139,10 +151,38 @@ const Aloqa = (() => {
   return {sha, hex, kalit, xona, lokal, yop, och, Kanal, kod, enc};
 })();
 
+// Telefonlar to'lqini: har bir telefon auditoriyadagi o'rniga qarab o'z yorug'ligini O'ZI hisoblaydi, doska ham shu formulani chizadi.
+// Bu fayl talaba.html va doska.html ga bir xil qo'shiladi. e = {n: effekt, t0: boshlanish (doska vaqti, s), L: to'lqin uzunligi (o'rin), v: variant, R, C, p: turtkilar, s: sanoq, m: yozuv}
+const Zal = {
+  EF: [null, 'yugur', 'turtki', 'ikki', 'rang', 'issiq', 'sayr', 'yozuv'], T: 2.4, D: .5,
+  NM: [650, 605, 575, 530, 490, 455, 415],
+  hsl(h, k) { const f = n => { const q = (n + h / 30) % 12; return .62 - .36 * Math.max(-1, Math.min(q - 3, 9 - q, 1)); }; return [f(0) * 255 * k, f(8) * 255 * k, f(4) * 255 * k]; },
+  erfc(x) { const t = 1 / (1 + .3275911 * x); return ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-x * x); }, // x >= 0
+  manba(e) { const m = (e.C - 1) / 2; return [[-1.2, m - 2], [-1.2, m + 2]]; },
+  delta(e, r, c) { const [a, b] = Zal.manba(e); return Math.abs(Math.hypot(r - a[0], c - a[1]) - Math.hypot(r - b[0], c - b[1])) / e.L; }, // yo'llar farqi, to'lqin uzunligida
+  tez: (e, i) => e.v ? 2.6 - .15 * i : 2.6, // rang poygasi: shishada binafsha sekinroq (o'rin/s)
+  iss: (e, c, t) => t <= 0 ? 0 : Zal.erfc((c + .5) / (2 * Math.sqrt(Zal.D * t))), // chap devor 1 ga qizdirilgan, issiqlik zal bo'ylab tarqaladi
+  HARF: {F: ['1111', '1000', '1110', '1000', '1000'], I: ['1', '1', '1', '1', '1'], Z: ['1111', '0001', '0110', '1000', '1111'], K: ['1001', '1010', '1100', '1010', '1001'], A: ['0110', '1001', '1111', '1001', '1001'], O: ['0110', '1001', '1001', '1001', '0110'], P: ['1110', '1001', '1110', '1000', '1000'], T: ['111', '010', '010', '010', '010'],
+    'Ф': ['01110', '10101', '10101', '01110', '00100'], 'И': ['10001', '10011', '10101', '11001', '10001'], 'З': ['1110', '0001', '0110', '0001', '1110'], 'П': ['1111', '1001', '1001', '1001', '1001'], ' ': ['00', '00', '00', '00', '00']},
+  yoz(m) { if (Zal.ym !== m) { Zal.ym = m; Zal.yt = [0, 1, 2, 3, 4].map(i => [...m].map(h => (Zal.HARF[h] || Zal.HARF[' '])[i]).join('0')); } return Zal.yt; },
+  rang(e, r, c, t) { // -> [r, g, b] 0..255
+    const u = t - e.t0, oq = (k, a) => a.map(x => x * k);
+    if (e.n === 'yugur') { const f = 2 * Math.PI * (c / e.L - u / Zal.T); return oq(((1 + Math.cos(f)) / 2) ** 1.6, nmRang(e.L < 4 ? 465 : e.L < 5 ? 525 : 645)); }
+    if (e.n === 'turtki') { const o = [0, 0, 0]; for (const p of e.p || []) { const s = t - p[2]; if (s < 0 || s > 9) continue; const d = Math.hypot(r - p[0], c - p[1]), k = Math.exp(-(((d - 2.2 * s) / .8) ** 2)) / (1 + .12 * d), q = Zal.hsl(p[3], k * 1.15); for (let i = 0; i < 3; i++) o[i] += q[i]; } return o; }
+    if (e.n === 'ikki') { const M = Zal.manba(e), w = 2 * Math.PI * u / Zal.T, a = M.map(m => Math.cos(2 * Math.PI * Math.hypot(r - m[0], c - m[1]) / e.L - w)); return oq((e.v ? ((a[0] + a[1]) / 2) ** 2 : a[0] * a[0] / 4) ** .6, [120, 235, 255]); } // .6: ekran yorug'ligi ko'zga tabiiy ko'rinsin
+    if (e.n === 'rang') { const P = (e.C + 5) / 1.7, s = ((u % P) + P) % P, o = [0, 0, 0]; Zal.NM.forEach((nm, i) => { const k = Math.exp(-(((c + 1 - Zal.tez(e, i) * s) / .85) ** 2)), q = nmRang(nm); for (let j = 0; j < 3; j++) o[j] += q[j] * k * [.62, .58, .68][j]; }); return o; }
+    if (e.n === 'issiq') { const k = Zal.iss(e, c, u), S = [[0, 10, 30, 95], [.2, 70, 25, 130], [.4, 190, 30, 60], [.6, 255, 95, 10], [.8, 255, 190, 40], [1, 255, 245, 200]]; let i = 0; while (i < 4 && k > S[i + 1][0]) i++; const a = S[i], b = S[i + 1], q = (k - a[0]) / (b[0] - a[0]); return [1, 2, 3].map(j => a[j] + (b[j] - a[j]) * q); }
+    if (e.n === 'sayr') { const n = Zal.sanoq(e, r, c); return n ? oq(Math.min(1, .3 + .14 * n), [255, 190, 70]) : [8, 16, 30]; }
+    if (e.n === 'yozuv') { const Y = Zal.yoz(e.m || 'FIZIKA'), n = Y[0].length + e.C + 1, s = Math.floor(u * 2.2) % n, y = (e.v ? r : e.R - 1 - r) - Math.floor((e.R - 5) / 2), x = (e.v ? c : e.C - 1 - c) + s - e.C; return y >= 0 && y < 5 && Y[y][x] === '1' ? [255, 255, 255] : [10, 40, 120]; } // v = 0: ustoz tomondan o'qiladi, v = 1: orqa tomondan
+    return [0, 0, 0];
+  },
+  sanoq: (e, r, c) => e.s && e.s[r * e.C + c] || 0
+};
+
 const $ = id => document.getElementById(id), clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const MATN = {
-  uz: {salom: 'Darsga ulaning', kod: 'Doskadagi kod', ism: 'Ismingiz (doskada koʻrinadi)', kirish: 'Kirish', kodx: 'Kod 6 ta belgidan iborat, doskaga qarang.', ismx: 'Ismingizni yozing.', ulan: 'ulanmoqda…', bor: 'ulandi', kut: 'Kuting', kut2: 'Ismingiz doskada paydo boʻladi', silk: 'Silkiting!', silk2: 'yoki ekranni barmoq bilan tez-tez ishqalang', tinch: 'Qimirlamang!', tinch2: 'Telefonni qoʻzgʻatmang', qara: 'Doskaga qarang', por: 'Porshenni boshqaring', ms: 'm/s', sizt: 'molekulangiz tezligi', qabul: 'Javobingiz qabul qilindi. Doskaga qarang.', togri: 'Toʻgʻri!', notogri: 'Toʻgʻri javob yashil bilan belgilandi.', chiq: 'Ustoz sizni oʻyindan chiqardi', siq: 'siqish', qoy: 'qoʻyib yuborish'},
-  ru: {salom: 'Подключение к уроку', kod: 'Код с доски', ism: 'Ваше имя (видно на доске)', kirish: 'Войти', kodx: 'Код состоит из 6 знаков, посмотрите на доску.', ismx: 'Напишите имя.', ulan: 'подключение…', bor: 'на связи', kut: 'Подождите', kut2: 'Ваше имя появится на доске', silk: 'Трясите!', silk2: 'или быстро водите пальцем по экрану', tinch: 'Не двигайтесь!', tinch2: 'Держите телефон неподвижно', qara: 'Смотрите на доску', por: 'Управляйте поршнем', ms: 'м/с', sizt: 'скорость вашей молекулы', qabul: 'Ответ принят. Смотрите на доску.', togri: 'Верно!', notogri: 'Верный ответ отмечен зелёным.', chiq: 'Учитель вывел вас из игры', siq: 'сжать', qoy: 'отпустить'}
+  uz: {salom: 'Darsga ulaning', kod: 'Doskadagi kod', ism: 'Ismingiz (doskada koʻrinadi)', kirish: 'Kirish', kodx: 'Kod 6 ta belgidan iborat, doskaga qarang.', ismx: 'Ismingizni yozing.', ulan: 'ulanmoqda…', bor: 'ulandi', kut: 'Kuting', kut2: 'Ismingiz doskada paydo boʻladi', silk: 'Silkiting!', silk2: 'yoki ekranni barmoq bilan tez-tez ishqalang', tinch: 'Qimirlamang!', tinch2: 'Telefonni qoʻzgʻatmang', qara: 'Doskaga qarang', por: 'Porshenni boshqaring', ms: 'm/s', sizt: 'molekulangiz tezligi', qabul: 'Javobingiz qabul qilindi. Doskaga qarang.', togri: 'Toʻgʻri!', notogri: 'Toʻgʻri javob yashil bilan belgilandi.', chiq: 'Ustoz sizni oʻyindan chiqardi', siq: 'siqish', qoy: 'qoʻyib yuborish', joy: 'Oʻtirgan joyingizni bosing', joy1: 'doska', joy2: 'Qator oldindan sanaladi.', joy3: 'Joyingiz belgilandi. Ekran yorugʻligini oxirigacha oshiring.', tel: 'Telefonni koʻtaring!', bos: 'Bosing!', kodt: 'Kodni tering', kodb: 'Ochish', kodh: 'Toʻgʻri! Kodni aytib qoʻymang.', kody: 'Notoʻgʻri. Yana hisoblang.', kodk: 'Tekshirilmoqda…'},
+  ru: {salom: 'Подключение к уроку', kod: 'Код с доски', ism: 'Ваше имя (видно на доске)', kirish: 'Войти', kodx: 'Код состоит из 6 знаков, посмотрите на доску.', ismx: 'Напишите имя.', ulan: 'подключение…', bor: 'на связи', kut: 'Подождите', kut2: 'Ваше имя появится на доске', silk: 'Трясите!', silk2: 'или быстро водите пальцем по экрану', tinch: 'Не двигайтесь!', tinch2: 'Держите телефон неподвижно', qara: 'Смотрите на доску', por: 'Управляйте поршнем', ms: 'м/с', sizt: 'скорость вашей молекулы', qabul: 'Ответ принят. Смотрите на доску.', togri: 'Верно!', notogri: 'Верный ответ отмечен зелёным.', chiq: 'Учитель вывел вас из игры', siq: 'сжать', qoy: 'отпустить', joy: 'Нажмите на своё место', joy1: 'доска', joy2: 'Ряды считаются от доски.', joy3: 'Место отмечено. Сделайте экран как можно ярче.', tel: 'Поднимите телефон!', bos: 'Касайтесь!', kodt: 'Введите код', kodb: 'Открыть', kodh: 'Верно! Не подсказывайте код.', kody: 'Неверно. Пересчитайте.', kodk: 'Проверяем…'}
 };
 let til = /^ru/.test(navigator.language) ? 'ru' : 'uz', T = MATN[til], xona = null, kanal = null, holat = {m: 'kut'}, rang = 170, men = null, daraja = 0, itar = 0, tezlik = 0, javob = {}, chiqdi = false;
 const sess = {get: k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} }};
@@ -168,17 +208,19 @@ function ol(o) {
   if (chiqdi) return;
   if (o.t === 'k') { const k = o.m[men.id]; if (k) { tezlik = k[0]; if (k[1]) zarb(k[1]); } return; }
   if (o.t === 'n') { const k = o.m[men.id], n = k && holat.u && holat.u.n && holat.u.n[k[0]]; if (n) { const e = $('nat'); e.textContent = n[0] + (k[1] ? ' ' + k[1] : ''); e.style.color = n[1]; e.className = 'ch'; clearTimeout(ol.tm); ol.tm = setTimeout(() => { e.className = ''; }, 1100); if (n[2] && navigator.vibrate) navigator.vibrate(n[2]); } return; } // otgan fotonning taqdiri
+  if (o.t === 's') { if (o.i === men.id) soat(o); return; }
+  if (o.t === 'zp' || o.t === 'zs') { if (holat.z && holat.z.e) { if (o.p) holat.z.e.p = o.p; else holat.z.e.s = o.s; } return; }
   if (o.t === 'st') {
     if (o.l !== til) { til = o.l; tilla(); }
     if (o.x && o.x.includes(men.id)) { chiqdi = true; $('por').hidden = $('sav').hidden = $('cv').hidden = true; $('i1').textContent = T.chiq; $('i2').textContent = $('s1').textContent = $('s2').textContent = ''; return; }
     const r = o.r[men.id]; if (!r) { salom(); return; } // doska bizni hali bilmaydi
     if (r[0] !== rang) { rang = r[0]; document.documentElement.style.setProperty('--me', `hsl(${rang} 80% 66%)`); }
     if (o.q && !o.q.y && javob[o.q.k] != null) yub({t: 'q', i: men.id, k: o.q.k, a: javob[o.q.k]}); // javob yo'lda yo'qolmasin
-    const u = o.u && o.u[r[1]], m = u ? 'pult' : r[1] || o.m, kal = JSON.stringify([m, o.q && [o.q.k, o.q.y], til, u, o.f]); if (o.f) tezlik = 0; holat = {m, q: o.q, u, f: o.f}; if (kal !== ol.kal) { ol.kal = kal; chiz(); }
+    const u = o.u && o.u[r[1]], m = u ? 'pult' : r[1] || o.m, zb = o.z && !(r[2] && o.z.e) ? Object.values(o.r).map(x => x[2]).filter(Boolean) : 0, kal = JSON.stringify([m, o.q && [o.q.k, o.q.y], til, u, o.f, r[2], zb, o.z && [o.z.R, o.z.C, o.z.e && o.z.e.n], o.k]); if (o.f) tezlik = 0; holat = {m, q: o.q, u, f: o.f, z: o.z, j: r[2], zb, k: o.k}; if (kal !== ol.kal) { ol.kal = kal; chiz(); }
   }
 }
 function chiz() {
-  const m = holat.m, s = m === 'savol' && holat.q; $('sav').hidden = !s; $('por').hidden = m !== 'porshen'; $('son').hidden = m === 'porshen' || !!s; $('s2').textContent = m === 'pult' || holat.f ? '' : T.sizt; daraja = itar = 0; $('s1').textContent = ''; pult();
+  const m = holat.m, s = m === 'savol' && holat.q; if (m === 'zal' || m === 'kod') { $('por').hidden = true; if (m === 'zal') zalKor(); else kodKor(); return; } $('sav').hidden = !s; $('por').hidden = m !== 'porshen'; $('son').hidden = m === 'porshen' || !!s; $('s2').textContent = m === 'pult' || holat.f ? '' : T.sizt; daraja = itar = 0; $('s1').textContent = ''; pult();
   const x = {kut: ['kut', 'kut2'], silkit: ['silk', 'silk2'], tinch: ['tinch', 'tinch2'], porshen: ['por', ''], qara: ['qara', '']}[m] || ['qara', '']; $('i1').textContent = T[x[0]]; $('i2').textContent = x[1] ? T[x[1]] : '';
   if (m === 'pult') { $('i1').textContent = holat.u.h; $('i2').textContent = holat.u.p || ''; } if (s) savol(holat.q); if (navigator.vibrate) navigator.vibrate(m === 'silkit' ? [60, 60, 120] : 30);
 }
@@ -200,7 +242,7 @@ function pult() {
 $('sl').oninput = e => { qiy = +e.target.value; };
 function ot() { const t = performance.now(); if (holat.m !== 'pult' || !holat.u.o || t - otT < 260) return; otT = t; otq++; otildi.push(0); if (navigator.vibrate) navigator.vibrate(10); }
 let bur = null;
-$('oyin').addEventListener('pointerdown', e => { if (e.target === $('sl')) return; bur = [e.clientX, e.clientY]; ot(); });
+$('oyin').addEventListener('pointerdown', e => { if (e.target === $('sl') || holat.m === 'zal' || holat.m === 'kod') return; bur = [e.clientX, e.clientY]; ot(); });
 $('oyin').addEventListener('pointermove', e => { const s = holat.m === 'pult' && holat.u.s; if (!bur || !s || s.k !== 'burchak' || !e.buttons) return; if (!qol && Math.hypot(e.clientX - bur[0], e.clientY - bur[1]) < 24) return; qol = true; qiy = clamp(Math.atan2(Math.abs(e.clientX - innerWidth / 2), Math.abs(e.clientY - innerHeight * .57)) * 180 / Math.PI, s.a, s.b); });
 addEventListener('pointerup', () => { bur = null; });
 addEventListener('keydown', e => { if (e.key === ' ' && holat.m === 'pult') { e.preventDefault(); ot(); } });
@@ -219,6 +261,31 @@ function pultChiz(g, w, h, dt, t) {
   } else { tolqin(cx, cy, 1, 0, Math.min(w * .46, 230), 34, .95); shar(cx, cy, 26); }
   otildi = otildi.map(x => x + dt / .4).filter(x => x < 1); for (const x of otildi) { const y = cy - (cy + 60) * x * x; shar(cx, y, 24, 1 - x * .5); tolqin(cx, y + 30, 0, 1, 60, 16, .9); }
   $('s1').textContent = !s ? '' : s.k === 'rang' ? Math.round(qiy) + (til === 'ru' ? ' нм' : ' nm') : s.k === 'burchak' ? Math.round(qiy) + '°' : qiy + (s.e || '');
+}
+
+// ---------------------------------------------------------------- Telefonlar to'lqini: doska soatiga moslanadi, keyin rangni telefonning o'zi hisoblaydi
+let ofs = 0, rtt = 1e9, soatT = 0, soatN = 0, zalV = 0;
+const doskaVaqt = () => performance.now() / 1000 + ofs;
+function soat(o) { const r = performance.now() - o.a, y = (o.b - o.a - r / 2) / 1000; if (r <= rtt || Math.abs(y - ofs) > .5) { rtt = r; ofs = y; } else rtt *= 1.03; } // eng tez borib kelgan xabar eng aniq
+setInterval(() => { if (!men || holat.m !== 'zal') return; const t = performance.now(); if (t > soatT) { soatT = t + (soatN++ < 8 ? 500 : 7000); yub({t: 's', i: men.id, a: t}); } }, 250);
+function zalKor() {
+  const z = holat.z, S = $('sav'), yur = !!z.e && !!holat.j; $('oyin').className = yur ? 'zal' : ''; S.hidden = yur; $('sl').hidden = true; if (yur) { zalV = performance.now(); if (navigator.vibrate) navigator.vibrate(40); return; }
+  S.textContent = ''; const E = (t, x, p) => { const e = document.createElement(t); if (x) e.textContent = x; (p || S).append(e); return e; }; E('p', T.joy); const G = E('div'); G.id = 'joy'; G.style.gridTemplateColumns = `20px repeat(${z.C},1fr)`; E('b', T.joy1, G); const B = new Set((holat.zb || []).map(String));
+  for (let r = 0; r < z.R; r++) { E('span', r + 1, G); for (let c = 0; c < z.C; c++) { const b = E('button', '', G), k = r + ',' + c, m = holat.j && String(holat.j) === k; b.setAttribute('aria-label', (r + 1) + ' / ' + (c + 1)); if (m) b.className = 'men'; else b.disabled = B.has(k); b.onclick = () => yub({t: 'z', i: men.id, r, c}); } } E('small', holat.j ? T.joy3 : T.joy2);
+}
+function zalChiz(g, w, h) {
+  const z = holat.z; if (!z || !z.e || !holat.j) return; const [r, c] = holat.j, t = doskaVaqt(), a = Zal.rang(z.e, r, c, t).map(x => Math.min(255, x) | 0); g.fillStyle = `rgb(${a})`; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (z.e.n === 'sayr') { const n = Zal.sanoq(z.e, r, c); if (n) { g.fillStyle = '#1b1205'; g.font = `700 ${Math.min(w, h) * .5}px Rubik,sans-serif`; g.fillText(n, w / 2, h / 2); } }
+  const s = (performance.now() - zalV) / 1000; if (s < 3.5) { g.globalAlpha = Math.min(1, 3.5 - s); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 6; g.lineJoin = 'round'; g.font = '700 30px Rubik,sans-serif'; const x = z.e.n === 'turtki' ? T.bos : T.tel; g.strokeText(x, w / 2, h * .85); g.fillText(x, w / 2, h * .85); g.globalAlpha = 1; }
+}
+$('oyin').addEventListener('pointerdown', () => { if (holat.m === 'zal' && holat.z && holat.z.e && holat.z.e.n === 'turtki' && holat.j) { yub({t: 'z', i: men.id, p: 1}); if (navigator.vibrate) navigator.vibrate(25); } });
+
+// ---------------------------------------------------------------- Detektiv: qulf kodini terish. holat.k = {id, n: raqamlar soni}, holat.j: 1 to'g'ri, manfiy son: xato urinishlar
+let kodT = '', kodId = '', kodV = 0, kodX = 0;
+function kodKor() {
+  const k = holat.k, S = $('sav'), j = holat.j || 0; if (k.id !== kodId) { kodId = k.id; kodT = ''; kodV = 0; kodX = j; } if (j < kodX) { kodT = ''; kodV = 0; if (navigator.vibrate) navigator.vibrate([90, 60, 90]); } kodX = j; if (j === 1) { kodV = 0; if (navigator.vibrate) navigator.vibrate(200); }
+  $('oyin').className = ''; $('sl').hidden = true; S.hidden = false; S.textContent = ''; const E = (t, x, p) => { const e = document.createElement(t); if (x) e.textContent = x; (p || S).append(e); return e; }; E('p', j === 1 ? T.kodh : T.kodt + (k.b ? ', ' + k.b : '')); const R = E('div'), z = E('small', j < 0 && !kodT ? T.kody : ''); R.id = 'raq'; z.setAttribute('role', 'status'); const yoz = () => { R.textContent = kodT.padEnd(k.n, '·'); }; if (j === 1) { R.textContent = kodT || '✓'; R.style.color = '#69db7c'; return; } yoz();
+  const G = E('div'); G.id = 'tug'; for (const x of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', T.kodb]) { const b = E('button', x, G); if (x === T.kodb) b.className = 'main'; b.onclick = () => { if (kodV && performance.now() - kodV < 4000) return; if (x === '⌫') kodT = kodT.slice(0, -1); else if (x === T.kodb) { if (kodT) { kodV = performance.now(); z.textContent = T.kodk; yub({t: 'kod', i: men.id, v: kodT}); } return; } else if (kodT.length < k.n) kodT += x; z.textContent = ''; yoz(); }; }
 }
 
 // ---------------------------------------------------------------- Silkitish: sensor yoki barmoq
@@ -249,7 +316,7 @@ function koz() {
   const c = $('cv'), g = c.getContext('2d'); let o = performance.now(); const iz = [];
   const f = t => {
     requestAnimationFrame(f); if ($('sav').hidden === false || chiqdi) return; const dt = Math.min(.05, (t - o) / 1000); o = t; const d = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); } g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
-    if (holat.m === 'porshen') return; if (holat.m === 'pult' || holat.f) { pultChiz(g, w, h, dt, t); return; } const s = clamp(tezlik / 517, .25, 3.5) * .55, l = Math.hypot(mol.vx, mol.vy) || 1; mol.vx *= s / l; mol.vy *= s / l; mol.x += mol.vx * dt; mol.y += mol.vy * dt * w / h; const r = Math.min(w, h) * .13, rx = r / w, ry = r / h;
+    if (holat.m === 'porshen') return; if (holat.m === 'zal') { zalChiz(g, w, h); return; } if (holat.m === 'pult' || holat.f) { pultChiz(g, w, h, dt, t); return; } const s = clamp(tezlik / 517, .25, 3.5) * .55, l = Math.hypot(mol.vx, mol.vy) || 1; mol.vx *= s / l; mol.vy *= s / l; mol.x += mol.vx * dt; mol.y += mol.vy * dt * w / h; const r = Math.min(w, h) * .13, rx = r / w, ry = r / h;
     if (mol.x < rx) { mol.x = rx; mol.vx = Math.abs(mol.vx); } if (mol.x > 1 - rx) { mol.x = 1 - rx; mol.vx = -Math.abs(mol.vx); } if (mol.y < .34 + ry) { mol.y = .34 + ry; mol.vy = Math.abs(mol.vy); } if (mol.y > .84 - ry) { mol.y = .84 - ry; mol.vy = -Math.abs(mol.vy); }
     if (Math.random() < dt * 1.5) { const a = (Math.random() - .5) * 1.6, C = Math.cos(a), S = Math.sin(a); [mol.vx, mol.vy] = [mol.vx * C - mol.vy * S, mol.vx * S + mol.vy * C]; }
     mol.z *= .9; const X = mol.x * w, Y = mol.y * h; iz.push([X, Y]); if (iz.length > 16) iz.shift(); iz.forEach((p, i) => { g.globalAlpha = i / 16 * .25; g.fillStyle = `hsl(${rang} 85% 60%)`; g.beginPath(); g.arc(p[0], p[1], r * (.4 + .5 * i / 16), 0, 7); g.fill(); }); g.globalAlpha = 1;
